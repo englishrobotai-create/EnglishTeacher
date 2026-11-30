@@ -1,0 +1,66 @@
+name: Cloudinary connection check (read only)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/cloudinary-connection-check.yml
+
+permissions: {}
+
+jobs:
+  cloudinary-ping:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check Cloudinary Admin API with GET ping
+        env:
+          CLOUDINARY_URL: ${{ secrets.CLOUDINARY_URL }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64
+          import http.client
+          import json
+          import os
+          from urllib.parse import unquote, urlsplit
+
+          value = os.environ.get('CLOUDINARY_URL', '').strip().strip(chr(34) + chr(39))
+          value = value.removeprefix('export ').removeprefix('CLOUDINARY_URL=').strip().strip(chr(34) + chr(39))
+          if not value:
+              raise SystemExit('CLOUDINARY_URL is missing.')
+          try:
+              config = urlsplit(value)
+              if (config.scheme != 'cloudinary' or config.hostname != 'fkcmxviy'
+                      or not config.username or not config.password):
+                  raise ValueError
+          except ValueError:
+              raise SystemExit('Invalid Cloudinary URL or unexpected product environment.') from None
+
+          pair = unquote(config.username) + ':' + unquote(config.password)
+          authorization = 'Basic ' + base64.b64encode(pair.encode('utf-8')).decode('ascii')
+          connection = http.client.HTTPSConnection('api.cloudinary.com', timeout=15)
+          try:
+              connection.request('GET', '/v1_1/fkcmxviy/ping', headers={
+                  'Authorization': authorization, 'Accept': 'application/json',
+              })
+              response = connection.getresponse()
+              status = response.status
+              payload = response.read(4096)
+          except (OSError, http.client.HTTPException) as error:
+              raise SystemExit('Cloudinary transport error: ' + type(error).__name__) from None
+          finally:
+              connection.close()
+
+          print('Cloudinary Admin API GET /ping: HTTP ' + str(status))
+          if status != 200:
+              raise SystemExit('Cloudinary connection was not verified.')
+          try:
+              result = json.loads(payload)
+          except (ValueError, UnicodeError):
+              raise SystemExit('Cloudinary did not return a valid JSON response.') from None
+          if not isinstance(result, dict) or result.get('status') != 'ok':
+              raise SystemExit('Unexpected Cloudinary ping status.')
+          print('Cloudinary connection verified: status ok.')
+          PY
