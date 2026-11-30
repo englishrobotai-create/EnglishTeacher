@@ -12,10 +12,11 @@ import requests
 
 ISTANBUL = ZoneInfo("Europe/Istanbul")
 ROOT = Path(__file__).resolve().parent
+PUBLISH_HOURS = (19, 21)
 CHANNELS = {
-    "instagram": ("6b0d77f68541f09ecbf5e9a5", (19, 19, 12, 9, 22, 21, 21)),
-    "tiktok": ("6b0d780e8541f09ecbf5eab8", (19,) * 7),
-    "youtube": ("6b0d78348541f09ecbf5ec52", (20, 20, 19, 19, 16, 19, 19)),
+    "instagram": "6b0d77f68541f09ecbf5e9a5",
+    "tiktok": "6b0d780e8541f09ecbf5eab8",
+    "youtube": "6b0d78348541f09ecbf5ec52",
 }
 POST_FIELDS = "id text dueAt status schedulingType assets { source }"
 MUTATION = """
@@ -83,7 +84,7 @@ def verified_channels():
         data = buffer(query, {"input": {"organizationId": organization}})
         for channel in data["channels"]:
             service = channel["service"]
-            if service not in CHANNELS or channel["id"] != CHANNELS[service][0]:
+            if service not in CHANNELS or channel["id"] != CHANNELS[service]:
                 continue
             blocked = any(channel[key] for key in ("isDisconnected", "isLocked", "isQueuePaused"))
             if blocked or (service == "instagram" and channel["type"] == "profile"):
@@ -95,11 +96,14 @@ def verified_channels():
     return found
 
 
-def load_lesson(day):
-    path = ROOT / "lessons" / f"{day}.json"
+def load_lesson(day, hour):
+    directory = ROOT / "lessons"
+    path = directory / f"{day}-{hour}.json"
+    if hour == PUBLISH_HOURS[0] and not path.exists():
+        path = directory / f"{day}.json"
     video = path.with_suffix(".mp4")
     if not path.is_file() or not video.is_file():
-        raise RuntimeError(f"{day} için hazırlanmış ders JSON ve MP4 dosyaları gerekli.")
+        raise RuntimeError(f"{day} {hour:02d}.00 için hazırlanmış ders JSON ve MP4 dosyaları gerekli.")
     raw = json.loads(path.read_text(encoding="utf-8"))
     for field in ("phrase", "translation"):
         if not isinstance(raw.get(field), str) or not raw[field].strip():
@@ -146,13 +150,13 @@ def configure_cloudinary():
     os.environ["CLOUDINARY_URL"] = value
 
 
-def upload(video, day):
+def upload(video, day, hour):
     configure_cloudinary()
     import cloudinary
     import cloudinary.uploader
     try:
         result = cloudinary.uploader.upload(
-            str(video), resource_type="video", public_id=f"english-robot-ai/{day}", overwrite=True,
+            str(video), resource_type="video", public_id=f"english-robot-ai/{day}-{hour}", overwrite=True,
         )
         url = result["secure_url"]
         response = requests.head(url, timeout=(10, 30), allow_redirects=True)
@@ -165,8 +169,7 @@ def upload(video, day):
     return url
 
 
-def due_at(day, service):
-    hour = CHANNELS[service][1][day.weekday()]
+def due_at(day, hour):
     return datetime.combine(day, clock(hour), ISTANBUL).astimezone(timezone.utc)
 
 
@@ -175,7 +178,7 @@ def parse_due(value):
 
 
 def day_posts(service, organization, day):
-    channel_id = CHANNELS[service][0]
+    channel_id = CHANNELS[service]
     start = datetime.combine(day, clock(0), ISTANBUL)
     filters = {
         "channelIds": [channel_id],
@@ -206,16 +209,20 @@ def check_post(post, due, caption, verifying):
     return post["id"]
 
 
-def plan(day, lesson, video, organizations, mode):
+def plan(day, hour, lesson, video, organizations, mode):
     url = None
     errors = []
     for service, organization in organizations.items():
         try:
-            due = due_at(day, service)
+            due = due_at(day, hour)
             caption = lesson["captions"][service]
-            records = list(day_posts(service, organization, day))
+            day_records = list(day_posts(service, organization, day))
+            records = [post for post in day_records if parse_due(post["dueAt"]) == due]
             if len(records) > 1:
-                raise RuntimeError("Aynı gün için birden fazla Buffer gönderisi var.")
+                raise RuntimeError("Aynı saat için birden fazla Buffer gönderisi var.")
+            if any(post["text"].strip() == caption.strip() and parse_due(post["dueAt"]) != due
+                   for post in day_records):
+                raise RuntimeError("Bu ders başka bir saatte zaten planlanmış veya yayımlanmış.")
             if records:
                 post_id = check_post(records[0], due, caption, mode == "verify")
             elif mode == "verify":
@@ -224,9 +231,9 @@ def plan(day, lesson, video, organizations, mode):
                 raise RuntimeError("Yayın saati geçti veya beş dakikadan az kaldı.")
             else:
                 if url is None:
-                    url = upload(video, day)
+                    url = upload(video, day, hour)
                 payload = {
-                    "channelId": CHANNELS[service][0], "text": caption,
+                    "channelId": CHANNELS[service], "text": caption,
                     "assets": [{"video": {"url": url}}],
                     "schedulingType": "automatic", "mode": "customScheduled",
                     "dueAt": due.isoformat(),
@@ -253,6 +260,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=("validate", "preflight", "publish", "verify"))
     parser.add_argument("--date", type=date.fromisoformat)
+    parser.add_argument("--hour", type=int, choices=PUBLISH_HOURS)
     args = parser.parse_args()
     today = datetime.now(ISTANBUL).date()
     day = args.date or (today if args.mode == "verify" else today + timedelta(days=1))
@@ -268,11 +276,28 @@ def main():
             raise RuntimeError("Cloudinary bağlantısı doğrulanamadı.")
         print("Buffer kanalları ve Cloudinary bağlantısı doğrulandı.")
         return
-    lesson, video = load_lesson(day)
-    if args.mode == "validate":
-        print(f"{day} dersi ve 15 saniyelik video doğrulandı.")
-    else:
-        plan(day, lesson, video, verified_channels(), args.mode)
+    hours = (args.hour,) if args.hour else PUBLISH_HOURS
+    organizations = verified_channels() if args.mode != "validate" else {}
+    errors = []
+    lessons = {}
+    for hour in hours:
+        try:
+            lessons[hour] = load_lesson(day, hour)
+        except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+            errors.append(f"{day} {hour:02d}.00: {error}")
+    phrases = [" ".join(lesson["phrase"].casefold().split()).strip(".!?") for lesson, _ in lessons.values()]
+    if len(set(phrases)) != len(phrases):
+        raise RuntimeError(f"{day}: 19.00 ve 21.00 derslerinin İngilizce ifadeleri farklı olmalı.")
+    for hour, (lesson, video) in lessons.items():
+        try:
+            if args.mode == "validate":
+                print(f"{day} {hour:02d}.00 dersi ve 15 saniyelik video doğrulandı.")
+            else:
+                plan(day, hour, lesson, video, organizations, args.mode)
+        except (OSError, ValueError, RuntimeError) as error:
+            errors.append(f"{day} {hour:02d}.00: {error}")
+    if errors:
+        raise RuntimeError("\n".join(errors))
 
 
 if __name__ == "__main__":
@@ -280,3 +305,4 @@ if __name__ == "__main__":
         main()
     except (RuntimeError, ValueError, OSError) as error:
         raise SystemExit(str(error)) from None
+
