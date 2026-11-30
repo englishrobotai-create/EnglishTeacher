@@ -1,0 +1,270 @@
+"""Upload a prepared English lesson to Cloudinary and schedule verified Buffer channels."""
+import argparse
+import json
+import os
+import subprocess
+import time
+from datetime import date, datetime, time as clock, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import requests
+
+ISTANBUL = ZoneInfo("Europe/Istanbul")
+ROOT = Path(__file__).resolve().parent
+CHANNELS = {
+    "instagram": ("6b0d77f68541f09ecbf5e9a5", (19, 19, 12, 9, 22, 21, 21)),
+    "tiktok": ("6b0d780e8541f09ecbf5eab8", (19,) * 7),
+    "youtube": ("6b0d78348541f09ecbf5ec52", (20, 20, 19, 19, 16, 19, 19)),
+}
+POST_FIELDS = "id text dueAt status schedulingType assets { source }"
+MUTATION = """
+mutation CreateLesson($input: CreatePostInput!) {
+  createPost(input: $input) {
+    ... on PostActionSuccess { post { %s } }
+    ... on MutationError { message }
+  }
+}
+""" % POST_FIELDS
+POSTS = """
+query LessonPosts($input: PostsInput!, $after: String) {
+  posts(input: $input, first: 50, after: $after) {
+    edges { node { %s } }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+""" % POST_FIELDS
+
+
+def required(name):
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise RuntimeError(f"Eksik GitHub Actions secret: {name}.")
+    return value
+
+
+def buffer(query, variables=None):
+    headers = {"Authorization": "Bearer " + required("BUFFER_API_KEY")}
+    # Queries can be repeated. An uncertain creation must be reconciled first.
+    attempts = 1 if query.lstrip().startswith("mutation") else 3
+    for attempt in range(attempts):
+        try:
+            response = requests.post(
+                "https://api.buffer.com",
+                headers=headers,
+                json={"query": query, "variables": variables or {}},
+                timeout=(10, 40),
+            )
+        except requests.RequestException:
+            if attempt + 1 == attempts:
+                raise RuntimeError("Buffer bağlantısı tamamlanamadı.") from None
+        else:
+            if response.ok:
+                result = response.json()
+                if result.get("errors"):
+                    raise RuntimeError("Buffer GraphQL: " + result["errors"][0]["message"])
+                return result["data"]
+            if response.status_code not in {429, 500, 502, 503, 504} or attempt + 1 == attempts:
+                raise RuntimeError(f"Buffer HTTP {response.status_code}.")
+        time.sleep(2 ** attempt)
+    raise RuntimeError("Buffer erişilemedi.")
+
+
+def verified_channels():
+    accounts = buffer("{ account { organizations { id } } }")["account"]["organizations"]
+    found = {}
+    for account in accounts:
+        organization = account["id"]
+        query = """query Channels($input: ChannelsInput!) {
+          channels(input: $input) {
+            id service type isDisconnected isLocked isQueuePaused
+          }
+        }"""
+        data = buffer(query, {"input": {"organizationId": organization}})
+        for channel in data["channels"]:
+            service = channel["service"]
+            if service not in CHANNELS or channel["id"] != CHANNELS[service][0]:
+                continue
+            blocked = any(channel[key] for key in ("isDisconnected", "isLocked", "isQueuePaused"))
+            if blocked or (service == "instagram" and channel["type"] == "profile"):
+                raise RuntimeError(f"{service} otomatik yayına hazır değil.")
+            found[service] = organization
+    missing = CHANNELS.keys() - found.keys()
+    if missing:
+        raise RuntimeError("Buffer hesabında doğrulanamayan kanallar: " + ", ".join(sorted(missing)))
+    return found
+
+
+def load_lesson(day):
+    path = ROOT / "lessons" / f"{day}.json"
+    video = path.with_suffix(".mp4")
+    if not path.is_file() or not video.is_file():
+        raise RuntimeError(f"{day} için hazırlanmış ders JSON ve MP4 dosyaları gerekli.")
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    for field in ("phrase", "translation"):
+        if not isinstance(raw.get(field), str) or not raw[field].strip():
+            raise RuntimeError(f"{path.name}: {field} boş veya geçersiz.")
+    examples = raw.get("examples", [])
+    if len(examples) != 2 or any(
+        not isinstance(example, dict)
+        or any(not isinstance(example.get(key), str) or not example[key].strip()
+               for key in ("english", "turkish"))
+        for example in examples
+    ) or examples[0]["english"].strip().casefold() == examples[1]["english"].strip().casefold():
+        raise RuntimeError("İki farklı İngilizce örnek ve Türkçe karşılıkları gerekli.")
+    captions = raw.get("captions", {})
+    if any(not isinstance(captions.get(service), str) or not captions[service].strip()
+           for service in CHANNELS):
+        raise RuntimeError("Her kanal için bir açıklama gerekli.")
+    title = raw.get("youtube_title", "")
+    if not isinstance(title, str) or not 1 <= len(title.strip()) <= 100:
+        raise RuntimeError("YouTube başlığı 1–100 karakter olmalı.")
+    media = json.loads(subprocess.check_output([
+        "ffprobe", "-v", "error", "-show_entries",
+        "format=duration:stream=codec_name,width,height", "-of", "json", str(video),
+    ], text=True))
+    if not 14.95 <= float(media["format"]["duration"]) <= 15.05:
+        raise RuntimeError("Video süresi 15 saniye olmalı.")
+    if not any(s.get("width") == 1080 and s.get("height") == 1920 and s["codec_name"] == "h264"
+               for s in media["streams"]) or not any(s["codec_name"] == "aac" for s in media["streams"]):
+        raise RuntimeError("1080 × 1920 H.264 görüntü ve AAC ses gerekli.")
+    return raw, video
+
+
+def upload(video, day):
+    raw = required("CLOUDINARY_URL")
+    if not raw.startswith("cloudinary://"):
+        raise RuntimeError("CLOUDINARY_URL biçimi geçersiz.")
+    import cloudinary
+    import cloudinary.uploader
+    try:
+        result = cloudinary.uploader.upload(
+            str(video), resource_type="video", public_id=f"english-robot-ai/{day}", overwrite=True,
+        )
+        url = result["secure_url"]
+        response = requests.head(url, timeout=(10, 30), allow_redirects=True)
+        if not response.ok or not response.headers.get("Content-Type", "").startswith("video/"):
+            raise RuntimeError("Cloudinary videosunun herkese açık video URL’si doğrulanamadı.")
+    except (KeyError, requests.RequestException):
+        raise RuntimeError("Cloudinary medya doğrulaması başarısız.") from None
+    except cloudinary.exceptions.Error:
+        raise RuntimeError("Cloudinary video yüklemesi başarısız.") from None
+    return url
+
+
+def due_at(day, service):
+    hour = CHANNELS[service][1][day.weekday()]
+    return datetime.combine(day, clock(hour), ISTANBUL).astimezone(timezone.utc)
+
+
+def parse_due(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00")) if value else None
+
+
+def day_posts(service, organization, day):
+    channel_id = CHANNELS[service][0]
+    start = datetime.combine(day, clock(0), ISTANBUL)
+    filters = {
+        "channelIds": [channel_id],
+        "startDate": start.astimezone(timezone.utc).isoformat(),
+        "endDate": (start + timedelta(days=1)).astimezone(timezone.utc).isoformat(),
+    }
+    after = None
+    while True:
+        data = buffer(POSTS, {"input": {"organizationId": organization, "filter": filters}, "after": after})
+        connection = data["posts"]
+        for edge in connection["edges"]:
+            post = edge["node"]
+            due = parse_due(post.get("dueAt"))
+            if due and due.astimezone(ISTANBUL).date() == day and post["status"] != "draft":
+                yield post
+        if not connection["pageInfo"]["hasNextPage"]:
+            return
+        after = connection["pageInfo"]["endCursor"]
+
+
+def check_post(post, due, caption, verifying):
+    state = post["status"]
+    allowed = {"sent"} if verifying else {"buffer", "scheduled", "sent"}
+    if (post["text"].strip() != caption.strip() or parse_due(post.get("dueAt")) != due
+            or state not in allowed or post.get("schedulingType") != "automatic"
+            or not post.get("assets")):
+        raise RuntimeError(f"Mevcut Buffer kaydı doğrulanamadı ({state}). Yeni gönderi açılmadı.")
+    return post["id"]
+
+
+def plan(day, lesson, video, organizations, mode):
+    url = None
+    errors = []
+    for service, organization in organizations.items():
+        try:
+            due = due_at(day, service)
+            caption = lesson["captions"][service]
+            records = list(day_posts(service, organization, day))
+            if len(records) > 1:
+                raise RuntimeError("Aynı gün için birden fazla Buffer gönderisi var.")
+            if records:
+                post_id = check_post(records[0], due, caption, mode == "verify")
+            elif mode == "verify":
+                raise RuntimeError("Yayın kaydı bulunamadı.")
+            elif due < datetime.now(timezone.utc) + timedelta(minutes=5):
+                raise RuntimeError("Yayın saati geçti veya beş dakikadan az kaldı.")
+            else:
+                if url is None:
+                    url = upload(video, day)
+                payload = {
+                    "channelId": CHANNELS[service][0], "text": caption,
+                    "assets": [{"video": {"url": url}}],
+                    "schedulingType": "automatic", "mode": "customScheduled",
+                    "dueAt": due.isoformat(),
+                }
+                if service == "instagram":
+                    payload["metadata"] = {"instagram": {"type": "reel", "shouldShareToFeed": True}}
+                elif service == "youtube":
+                    payload["metadata"] = {"youtube": {
+                        "title": lesson["youtube_title"], "categoryId": "27",
+                        "type": "short", "madeForKids": False,
+                    }}
+                result = buffer(MUTATION, {"input": payload})["createPost"]
+                if "post" not in result:
+                    raise RuntimeError("Buffer gönderiyi kabul etmedi: " + result.get("message", "Bilinmeyen neden."))
+                post_id = check_post(result["post"], due, caption, False)
+            print(f"{service}: {post_id} · {due.astimezone(ISTANBUL):%d.%m.%Y %H:%M}")
+        except (RuntimeError, ValueError) as error:
+            errors.append(f"{service}: {error}")
+    if errors:
+        raise RuntimeError("\n".join(errors))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("mode", choices=("validate", "preflight", "publish", "verify"))
+    parser.add_argument("--date", type=date.fromisoformat)
+    args = parser.parse_args()
+    today = datetime.now(ISTANBUL).date()
+    day = args.date or (today if args.mode == "verify" else today + timedelta(days=1))
+    if args.mode == "preflight":
+        verified_channels()
+        if not required("CLOUDINARY_URL").startswith("cloudinary://"):
+            raise RuntimeError("CLOUDINARY_URL biçimi geçersiz.")
+        import cloudinary.api
+        try:
+            response = cloudinary.api.ping()
+        except Exception:
+            raise RuntimeError("Cloudinary bağlantısı doğrulanamadı.") from None
+        if response.get("status") != "ok":
+            raise RuntimeError("Cloudinary bağlantısı doğrulanamadı.")
+        print("Buffer kanalları ve Cloudinary bağlantısı doğrulandı.")
+        return
+    lesson, video = load_lesson(day)
+    if args.mode == "validate":
+        print(f"{day} dersi ve 15 saniyelik video doğrulandı.")
+    else:
+        plan(day, lesson, video, verified_channels(), args.mode)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (RuntimeError, ValueError, OSError) as error:
+        raise SystemExit(str(error)) from None
