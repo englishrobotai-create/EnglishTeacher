@@ -131,10 +131,23 @@ def load_lesson(day):
     return raw, video
 
 
-def upload(video, day):
-    raw = required("CLOUDINARY_URL")
-    if not raw.startswith("cloudinary://"):
+def configure_cloudinary():
+    from urllib.parse import urlsplit
+
+    value = required("CLOUDINARY_URL").strip("\"'")
+    value = value.removeprefix("export ").removeprefix("CLOUDINARY_URL=").strip().strip("\"'")
+    try:
+        parsed = urlsplit(value)
+        valid = parsed.scheme == "cloudinary" and parsed.hostname and parsed.username and parsed.password
+    except ValueError:
+        valid = False
+    if not valid:
         raise RuntimeError("CLOUDINARY_URL biçimi geçersiz.")
+    os.environ["CLOUDINARY_URL"] = value
+
+
+def upload(video, day):
+    configure_cloudinary()
     import cloudinary
     import cloudinary.uploader
     try:
@@ -245,8 +258,7 @@ def main():
     day = args.date or (today if args.mode == "verify" else today + timedelta(days=1))
     if args.mode == "preflight":
         verified_channels()
-        if not required("CLOUDINARY_URL").startswith("cloudinary://"):
-            raise RuntimeError("CLOUDINARY_URL biçimi geçersiz.")
+        configure_cloudinary()
         import cloudinary.api
         try:
             response = cloudinary.api.ping()
