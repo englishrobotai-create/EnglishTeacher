@@ -12,9 +12,9 @@ on:
         description: Lesson date (YYYY-MM-DD); blank uses the normal Istanbul date
         type: string
       hour:
-        description: Istanbul publication time; both processes 19:00 and 21:00
+        description: Istanbul publication time; both processes 19:00 and 20:00
         type: choice
-        options: [both, '19', '21']
+        options: [both, '19', '20']
         default: both
   schedule:
     - cron: '0 9 * * *'
@@ -53,5 +53,5 @@ jobs:
           if [[ "$CRON" == '25 20 * * *' ]]; then MODE=verify; fi
           args=("$MODE")
           if [[ -n "$LESSON_DATE" ]]; then args+=(--date "$LESSON_DATE"); fi
-          if [[ "$LESSON_HOUR" == 19 || "$LESSON_HOUR" == 21 ]]; then args+=(--hour "$LESSON_HOUR"); fi
+          if [[ "$LESSON_HOUR" == 19 || "$LESSON_HOUR" == 20 ]]; then args+=(--hour "$LESSON_HOUR"); fi
           python publish_lessons.py "${args[@]}"
