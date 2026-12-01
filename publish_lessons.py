@@ -12,7 +12,7 @@ import requests
 
 ISTANBUL = ZoneInfo("Europe/Istanbul")
 ROOT = Path(__file__).resolve().parent
-PUBLISH_HOURS = (19, 21)
+PUBLISH_HOURS = (19, 20)
 CHANNELS = {
     "instagram": "6b0d77f68541f09ecbf5e9a5",
     "tiktok": "6b0d780e8541f09ecbf5eab8",
@@ -263,7 +263,7 @@ def main():
     parser.add_argument("--hour", type=int, choices=PUBLISH_HOURS)
     args = parser.parse_args()
     today = datetime.now(ISTANBUL).date()
-    day = args.date or (today if args.mode == "verify" else today + timedelta(days=1))
+    day = args.date or today
     if args.mode == "preflight":
         verified_channels()
         configure_cloudinary()
@@ -287,7 +287,7 @@ def main():
             errors.append(f"{day} {hour:02d}.00: {error}")
     phrases = [" ".join(lesson["phrase"].casefold().split()).strip(".!?") for lesson, _ in lessons.values()]
     if len(set(phrases)) != len(phrases):
-        raise RuntimeError(f"{day}: 19.00 ve 21.00 derslerinin İngilizce ifadeleri farklı olmalı.")
+        raise RuntimeError(f"{day}: 19.00 ve 20.00 derslerinin İngilizce ifadeleri farklı olmalı.")
     for hour, (lesson, video) in lessons.items():
         try:
             if args.mode == "validate":
