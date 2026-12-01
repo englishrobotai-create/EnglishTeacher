@@ -21,6 +21,7 @@ on:
     paths: ['lessons/ready.txt']
   schedule:
     - cron: '25 20 * * *'
+    - cron: '0 3 * * *'
 
 permissions:
   contents: read
@@ -50,6 +51,9 @@ jobs:
           CRON: ${{ github.event.schedule }}
         shell: bash
         run: |
+          if [[ "$CRON" == '0 3 * * *' ]]; then
+            exec python cleanup_lessons.py
+          fi
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             LESSON_DATE=$(cat lessons/ready.txt)
             if [[ "$LESSON_DATE" != "$(TZ=Europe/Istanbul date +%F)" ]]; then
