@@ -38,8 +38,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install dependencies
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg
+          if ! command -v ffprobe >/dev/null; then
+            echo 'ffmpeg-binaries==1.1.0 --hash=sha256:b8a6d67f5895a8a105e25746db3bb3a4d6b76629cde22814f9866fd9af76a399' > "$RUNNER_TEMP/ffprobe-requirement.txt"
+            python -m pip download --only-binary=:all: --no-deps --require-hashes -r "$RUNNER_TEMP/ffprobe-requirement.txt" -d "$RUNNER_TEMP"
+            mkdir -p "$RUNNER_TEMP/probe"
+            unzip -p "$RUNNER_TEMP"/ffmpeg_binaries-*.whl ffmpeg/binaries/ffprobe > "$RUNNER_TEMP/probe/ffprobe"
+            chmod +x "$RUNNER_TEMP/probe/ffprobe"
+            "$RUNNER_TEMP/probe/ffprobe" -version
+            echo "$RUNNER_TEMP/probe" >> "$GITHUB_PATH"
+          fi
           python -m pip install 'cloudinary>=1.44,<2' 'requests>=2.32,<3'
       - name: Run English lesson pipeline
         env:

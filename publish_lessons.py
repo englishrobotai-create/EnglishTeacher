@@ -165,7 +165,17 @@ def upload(video, day, hour):
     except (KeyError, requests.RequestException):
         raise RuntimeError("Cloudinary medya doğrulaması başarısız.") from None
     except cloudinary.exceptions.Error:
-        raise RuntimeError("Cloudinary video yüklemesi başarısız.") from None
+        # Serve the immutable repository asset from this project's Cloudinary account.
+        if os.environ.get("GITHUB_REPOSITORY") != "englishrobotai-create/EnglishTeacher":
+            raise RuntimeError("Cloudinary video yüklemesi başarısız.") from None
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        source = f"https://raw.githubusercontent.com/englishrobotai-create/EnglishTeacher/{revision}/{video.relative_to(ROOT)}"
+        url = "https://res.cloudinary.com/fkcmxviy/video/fetch/" + source
+        with requests.get(url, timeout=(10, 60)) as media:
+            if (not media.ok or not media.headers.get("Content-Type", "").startswith("video/")
+                    or media.content != video.read_bytes()):
+                raise RuntimeError("Cloudinary dağıtım adresinde MP4 doğrulanamadı.") from None
+        print("GitHub MP4 dosyası İngilizce projesinin Cloudinary dağıtım adresinde doğrulandı.")
     return url
 
 
