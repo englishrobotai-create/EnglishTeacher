@@ -1,0 +1,41 @@
+name: Read-only English lesson delivery check
+on:
+  push:
+    branches: ['audit/2026-12-02-buffer']
+    paths: ['.github/workflows/check-dec-02.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the three English channels
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+        run: |
+          python - <<'PY'
+          import json
+          from datetime import date
+          from pathlib import Path
+          import publish_lessons as p
+          orgs = p.verified_channels()
+          for day in [date(2026,12,1), date(2026,12,2)]:
+              lessons = {}
+              for h in (19,20):
+                  f = Path(f'lessons/{day}-{h}.json')
+                  if h == 19 and not f.exists():
+                      f = Path(f'lessons/{day}.json')
+                  lessons[h] = json.loads(f.read_text())
+              for service, org in orgs.items():
+                  try:
+                      posts = list(p.day_posts(service,org,day))
+                      for h,lesson in lessons.items():
+                          matches = [v for v in posts if p.parse_due(v['dueAt']) == p.due_at(day,h)]
+                          print(day,h,service,'count',len(matches),flush=True)
+                          for v in matches:
+                              print('  post',v['id'],v['status'],v.get('schedulingType'),'caption-match',v['text'].strip()==lesson['captions'][service].strip(),'has-media',bool(v.get('assets')),flush=True)
+                  except RuntimeError as err:
+                      print(day,service,str(err),flush=True)
+          PY
