@@ -109,14 +109,18 @@ def load_lesson(day, hour):
     for field in ("phrase", "translation"):
         if not isinstance(raw.get(field), str) or not raw[field].strip():
             raise RuntimeError(f"{path.name}: {field} boş veya geçersiz.")
-    examples = raw.get("examples", [])
-    if len(examples) != 2 or any(
-        not isinstance(example, dict)
-        or any(not isinstance(example.get(key), str) or not example[key].strip()
+    vocabulary = hour == 17 and day >= NEW_SCHEDULE_START
+    field, count = ("words", 5) if vocabulary else ("examples", 2)
+    entries = raw.get(field)
+    if not isinstance(entries, list) or len(entries) != count or any(
+        not isinstance(entry, dict)
+        or any(not isinstance(entry.get(key), str) or not entry[key].strip()
                for key in ("english", "turkish"))
-        for example in examples
-    ) or examples[0]["english"].strip().casefold() == examples[1]["english"].strip().casefold():
-        raise RuntimeError("İki farklı İngilizce örnek ve Türkçe karşılıkları gerekli.")
+        for entry in entries
+    ):
+        raise RuntimeError(f"{field}: {count} İngilizce ve Türkçe karşılık gerekli.")
+    if len({entry["english"].strip().casefold() for entry in entries}) != count:
+        raise RuntimeError(f"{field}: tekrarlanan İngilizce içerik.")
     captions = raw.get("captions", {})
     if any(not isinstance(captions.get(service), str) or not captions[service].strip()
            for service in CHANNELS):
