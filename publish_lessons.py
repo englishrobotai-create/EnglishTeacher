@@ -12,7 +12,8 @@ import requests
 
 ISTANBUL = ZoneInfo("Europe/Istanbul")
 ROOT = Path(__file__).resolve().parent
-PUBLISH_HOURS = (19, 20)
+PUBLISH_HOURS = (15, 17, 19)
+NEW_SCHEDULE_START = date(2026, 12, 5)
 CHANNELS = {
     "instagram": "6b0d77f68541f09ecbf5e9a5",
     "tiktok": "6b0d780e8541f09ecbf5eab8",
@@ -99,7 +100,7 @@ def verified_channels():
 def load_lesson(day, hour):
     directory = ROOT / "lessons"
     path = directory / f"{day}-{hour}.json"
-    if hour == PUBLISH_HOURS[0] and not path.exists():
+    if day < NEW_SCHEDULE_START and hour == 19 and not path.exists():
         path = directory / f"{day}.json"
     video = path.with_suffix(".mp4")
     if not path.is_file() or not video.is_file():
@@ -270,7 +271,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=("validate", "preflight", "publish", "verify"))
     parser.add_argument("--date", type=date.fromisoformat)
-    parser.add_argument("--hour", type=int, choices=PUBLISH_HOURS)
+    parser.add_argument("--hour", type=int, choices=(15, 17, 19, 20))
     args = parser.parse_args()
     today = datetime.now(ISTANBUL).date()
     day = args.date or today
@@ -286,7 +287,10 @@ def main():
             raise RuntimeError("Cloudinary bağlantısı doğrulanamadı.")
         print("Buffer kanalları ve Cloudinary bağlantısı doğrulandı.")
         return
-    hours = (args.hour,) if args.hour else PUBLISH_HOURS
+    day_hours = PUBLISH_HOURS if day >= NEW_SCHEDULE_START else (19, 20)
+    if args.hour and args.hour not in day_hours:
+        parser.error("Seçilen saat bu tarihin yayın planında yok.")
+    hours = (args.hour,) if args.hour else day_hours
     organizations = verified_channels() if args.mode != "validate" else {}
     errors = []
     lessons = {}
@@ -297,7 +301,7 @@ def main():
             errors.append(f"{day} {hour:02d}.00: {error}")
     phrases = [" ".join(lesson["phrase"].casefold().split()).strip(".!?") for lesson, _ in lessons.values()]
     if len(set(phrases)) != len(phrases):
-        raise RuntimeError(f"{day}: 19.00 ve 20.00 derslerinin İngilizce ifadeleri farklı olmalı.")
+        raise RuntimeError(f"{day}: Günün derslerinin İngilizce ifadeleri farklı olmalı.")
     for hour, (lesson, video) in lessons.items():
         try:
             if args.mode == "validate":

@@ -13,7 +13,7 @@ query RetentionPosts($input: PostsInput!, $after: String) {
   }
 }
 """
-LESSON_ID = re.compile(r"english-robot-ai/\d{4}-\d{2}-\d{2}-(19|20|21)")
+LESSON_ID = re.compile(r"english-robot-ai/\d{4}-\d{2}-\d{2}-(15|17|19|20|21)")
 
 
 def channel_evidence(organizations):
