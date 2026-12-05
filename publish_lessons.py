@@ -12,7 +12,8 @@ import requests
 
 ISTANBUL = ZoneInfo("Europe/Istanbul")
 ROOT = Path(__file__).resolve().parent
-PUBLISH_HOURS = (15, 17, 19)
+PUBLISH_HOURS = (17, 19)
+EVENING_SCHEDULE_START = date(2026, 12, 6)
 NEW_SCHEDULE_START = date(2026, 12, 5)
 CHANNELS = {
     "instagram": "6b0d77f68541f09ecbf5e9a5",
@@ -104,7 +105,7 @@ def load_lesson(day, hour):
         path = directory / f"{day}.json"
     video = path.with_suffix(".mp4")
     if not path.is_file() or not video.is_file():
-        raise RuntimeError(f"{day} {hour:02d}.00 için hazırlanmış ders JSON ve MP4 dosyaları gerekli.")
+        raise RuntimeError(f"{day} {slot_time(day, hour):%H:%M} için hazırlanmış ders JSON ve MP4 dosyaları gerekli.")
     raw = json.loads(path.read_text(encoding="utf-8"))
     for field in ("phrase", "translation"):
         if not isinstance(raw.get(field), str) or not raw[field].strip():
@@ -132,8 +133,9 @@ def load_lesson(day, hour):
         "ffprobe", "-v", "error", "-show_entries",
         "format=duration:stream=codec_name,width,height", "-of", "json", str(video),
     ], text=True))
-    if not 14.95 <= float(media["format"]["duration"]) <= 15.05:
-        raise RuntimeError("Video süresi 15 saniye olmalı.")
+    duration = 20 if vocabulary and day >= EVENING_SCHEDULE_START else 15
+    if abs(float(media["format"]["duration"]) - duration) > 0.05:
+        raise RuntimeError(f"Video süresi {duration} saniye olmalı.")
     if not any(s.get("width") == 1080 and s.get("height") == 1920 and s["codec_name"] == "h264"
                for s in media["streams"]) or not any(s["codec_name"] == "aac" for s in media["streams"]):
         raise RuntimeError("1080 × 1920 H.264 görüntü ve AAC ses gerekli.")
@@ -184,8 +186,12 @@ def upload(video, day, hour):
     return url
 
 
+def slot_time(day, hour):
+    return clock(hour, 30 if day >= EVENING_SCHEDULE_START else 0)
+
+
 def due_at(day, hour):
-    return datetime.combine(day, clock(hour), ISTANBUL).astimezone(timezone.utc)
+    return datetime.combine(day, slot_time(day, hour), ISTANBUL).astimezone(timezone.utc)
 
 
 def parse_due(value):
@@ -291,7 +297,9 @@ def main():
             raise RuntimeError("Cloudinary bağlantısı doğrulanamadı.")
         print("Buffer kanalları ve Cloudinary bağlantısı doğrulandı.")
         return
-    day_hours = PUBLISH_HOURS if day >= NEW_SCHEDULE_START else (19, 20)
+    day_hours = PUBLISH_HOURS
+    if day < EVENING_SCHEDULE_START:
+        day_hours = (15, 17, 19) if day >= NEW_SCHEDULE_START else (19, 20)
     if args.hour and args.hour not in day_hours:
         parser.error("Seçilen saat bu tarihin yayın planında yok.")
     hours = (args.hour,) if args.hour else day_hours
@@ -302,18 +310,18 @@ def main():
         try:
             lessons[hour] = load_lesson(day, hour)
         except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
-            errors.append(f"{day} {hour:02d}.00: {error}")
+            errors.append(f"{day} {slot_time(day, hour):%H:%M}: {error}")
     phrases = [" ".join(lesson["phrase"].casefold().split()).strip(".!?") for lesson, _ in lessons.values()]
     if len(set(phrases)) != len(phrases):
         raise RuntimeError(f"{day}: Günün derslerinin İngilizce ifadeleri farklı olmalı.")
     for hour, (lesson, video) in lessons.items():
         try:
             if args.mode == "validate":
-                print(f"{day} {hour:02d}.00 dersi ve 15 saniyelik video doğrulandı.")
+                print(f"{day} {slot_time(day, hour):%H:%M} dersi ve video doğrulandı.")
             else:
                 plan(day, hour, lesson, video, organizations, args.mode)
         except (OSError, ValueError, RuntimeError) as error:
-            errors.append(f"{day} {hour:02d}.00: {error}")
+            errors.append(f"{day} {slot_time(day, hour):%H:%M}: {error}")
     if errors:
         raise RuntimeError("\n".join(errors))
 
