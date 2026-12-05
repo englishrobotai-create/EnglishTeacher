@@ -1,0 +1,32 @@
+{
+  "phrase": "Booking a room",
+  "translation": "Oda rezervasyonu",
+  "words": [
+    {
+      "english": "Vacancy",
+      "turkish": "Boş oda"
+    },
+    {
+      "english": "Deposit",
+      "turkish": "Kapora"
+    },
+    {
+      "english": "Refund",
+      "turkish": "Para iadesi"
+    },
+    {
+      "english": "Availability",
+      "turkish": "Müsaitlik"
+    },
+    {
+      "english": "Cancellation",
+      "turkish": "İptal"
+    }
+  ],
+  "captions": {
+    "instagram": "Oda ayırtırken karşına çıkabilecek beş kelimeyi kaydet. #Seyahatİngilizcesi #Günün5Kelimesi",
+    "tiktok": "Otelde ‘kapora’ nasıl denir? Beş kelimeyi duyunca tekrar et. #İngilizceKelime #Seyahat",
+    "youtube": "Boş odadan iptale, otel rezervasyonlarında kullanılan 5 İngilizce kelime. #Otelİngilizcesi #Shorts"
+  },
+  "youtube_title": "Otelde rezervasyon için 5 İngilizce kelime | Günün 5 Kelimesi"
+}
