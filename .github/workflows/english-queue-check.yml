@@ -18,13 +18,45 @@ jobs:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
         run: |
           python - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
           from datetime import datetime, timedelta
+          from urllib.parse import urlsplit
+          import requests
+          import publish_lessons as lessons
           from publish_lessons import ISTANBUL, day_posts, verified_channels
           today = datetime.now(ISTANBUL).date()
+          lessons.POSTS = lessons.POSTS.replace("assets { source }", "assets { source } metadata { ... on YoutubePostMetadata { title } }")
+          hashes = {}
+          errors = []
           for service, org in verified_channels().items():
               for day in (today - timedelta(days=1), today):
                   posts = list(day_posts(service, org, day))
                   print(day, service, len(posts), 'records')
                   for post in posts:
-                      print(post['dueAt'], post['id'], post['status'], post['schedulingType'], bool(post['assets']), post['text'])
+                      local = lessons.parse_due(post['dueAt']).astimezone(ISTANBUL)
+                      base = Path('lessons') / f"{day}-{local.hour:02}"
+                      if not base.with_suffix('.json').is_file():
+                          print('No matching lesson file for', local, service, post['id'])
+                          continue
+                      lesson = json.loads(base.with_suffix('.json').read_text())
+                      source = (post['assets'][0].get('source') if post['assets'] else None) or ''
+                      if source not in hashes and urlsplit(source).scheme == 'https':
+                          response = requests.get(source, timeout=(8, 40))
+                          response.raise_for_status()
+                          hashes[source] = hashlib.sha256(response.content).digest()
+                      matches = {
+                          'caption': post['text'] == lesson['captions'][service],
+                          'video': hashes.get(source) == hashlib.sha256(base.with_suffix('.mp4').read_bytes()).digest(),
+                          'title': service != 'youtube' or (post.get('metadata') or {}).get('title') == lesson['youtube_title'],
+                          'time': local.minute == 0 and local.second == 0,
+                          'automatic': post['schedulingType'] == 'automatic',
+                          'status': post['status'] in ({'sent'} if day < today else {'scheduled', 'buffer', 'sent'}),
+                      }
+                      print(local, service, post['id'], post['status'], matches)
+                      if not all(matches.values()):
+                          errors.append((str(local), service))
+          if errors:
+              raise SystemExit(f'Queue check failed: {errors}')
           PY
