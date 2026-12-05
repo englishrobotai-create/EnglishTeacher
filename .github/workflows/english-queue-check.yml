@@ -1,0 +1,30 @@
+name: Check English lesson queue
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/english-queue-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  read-queue:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install 'requests>=2.32,<3'
+      - name: Check yesterday and today in the English channels
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+        run: |
+          python - <<'PY'
+          from datetime import datetime, timedelta
+          from publish_lessons import ISTANBUL, day_posts, verified_channels
+          today = datetime.now(ISTANBUL).date()
+          for service, org in verified_channels().items():
+              for day in (today - timedelta(days=1), today):
+                  posts = list(day_posts(service, org, day))
+                  print(day, service, len(posts), 'records')
+                  for post in posts:
+                      print(post['dueAt'], post['id'], post['status'], post['schedulingType'], bool(post['assets']), post['text'])
+          PY
