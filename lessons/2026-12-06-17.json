@@ -1,0 +1,32 @@
+{
+  "phrase": "Returning a purchase",
+  "translation": "Satın alınan ürünü iade etme",
+  "captions": {
+    "instagram": "Alışverişte ürün değiştirirken kullanacağın 5 kelime. Mağazaya gitmeden önce kaydet. #Günün5Kelimesi #Alışverişİngilizcesi",
+    "tiktok": "Şarj cihazın bozuk çıktı. “Arızalı” İngilizcede nasıl söylenir? #İngilizceKelime #İngilizcePratik",
+    "youtube": "Fişten garantiye, ürün değiştirirken işine yarayacak 5 kelimeyi örneklerle dinle. #Günün5Kelimesi #Shorts"
+  },
+  "youtube_title": "Ürün değiştirirken kullanacağın 5 İngilizce kelime",
+  "words": [
+    {
+      "english": "Receipt",
+      "turkish": "Fiş"
+    },
+    {
+      "english": "Exchange",
+      "turkish": "Değiştirmek"
+    },
+    {
+      "english": "Faulty",
+      "turkish": "Arızalı"
+    },
+    {
+      "english": "Warranty",
+      "turkish": "Garanti"
+    },
+    {
+      "english": "Replacement",
+      "turkish": "Yerine verilen ürün"
+    }
+  ]
+}

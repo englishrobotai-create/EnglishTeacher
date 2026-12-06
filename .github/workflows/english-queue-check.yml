@@ -1,8 +1,9 @@
 name: Check English lesson queue
 on:
-  push:
+  workflow_run:
+    workflows: ['English Robot AI publishing']
     branches: [main]
-    paths: ['.github/workflows/english-queue-check.yml']
+    types: [completed]
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,6 +35,9 @@ jobs:
               for day in (today - timedelta(days=1), today):
                   posts = list(day_posts(service, org, day))
                   print(day, service, len(posts), 'records')
+                  expected = {lessons.slot_time(day, h) for h in (lessons.PUBLISH_HOURS if day >= lessons.EVENING_SCHEDULE_START else (15, 17, 19))}
+                  if day >= lessons.NEW_SCHEDULE_START and sorted(lessons.parse_due(p['dueAt']).astimezone(ISTANBUL).time() for p in posts) != sorted(expected):
+                      errors.append((str(day), service, 'unexpected slot count or time'))
                   for post in posts:
                       local = lessons.parse_due(post['dueAt']).astimezone(ISTANBUL)
                       base = Path('lessons') / f"{day}-{local.hour:02}"
@@ -50,7 +54,7 @@ jobs:
                           'caption': post['text'] == lesson['captions'][service],
                           'video': hashes.get(source) == hashlib.sha256(base.with_suffix('.mp4').read_bytes()).digest(),
                           'title': service != 'youtube' or (post.get('metadata') or {}).get('title') == lesson['youtube_title'],
-                          'time': local.minute == 0 and local.second == 0,
+                          'time': local.time() == lessons.slot_time(day, local.hour),
                           'automatic': post['schedulingType'] == 'automatic',
                           'status': post['status'] in ({'sent'} if day < today else {'scheduled', 'buffer', 'sent'}),
                       }
