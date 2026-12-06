@@ -56,7 +56,7 @@ def main():
     morning = datetime.combine(today, time(6), ISTANBUL).astimezone(timezone.utc)
     if datetime.now(timezone.utc) < morning:
         return
-    cutoff = morning - timedelta(days=10)
+    cutoff = morning - timedelta(days=5)
     configure_cloudinary()
     import cloudinary.api
     import cloudinary.uploader
