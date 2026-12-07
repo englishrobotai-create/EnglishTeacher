@@ -43,13 +43,23 @@ def layout(path, title, desc, body, schema, image="artwork/social.jpg"):
     brand = f'<a class="brand" href="{prefix}"><img width="44" height="44" src="{prefix}artwork/teacher.png" alt="">English Teacher</a>'
     links = "".join(f'<a rel="me" href="{h(url)}">{name} <span aria-hidden="true">↗</span></a>' for name,url in SOCIAL.items())
     legal_links = "".join(f'<a href="{prefix}yasal/{slug}/">{h(page[0])}</a>' for slug, page in PAGES.items())
+    series_links = "".join(f'<a href="{prefix}{url}">{label}</a>' for url, label in (
+        (SERIES[False][0], "Konuşma kalıpları"), (SERIES[True][0], "5 İngilizce kelime")))
+    archive_link = f'<a class="archive-link" href="{prefix}#dersler">Ders arşivi <span aria-hidden="true">↗</span></a>'
     structured = json.dumps({"@context":"https://schema.org","@graph":schema},ensure_ascii=False).replace("<",r"\u003c")
     return f'''<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{h(title)}</title>
 <meta name="description" content="{h(desc)}"><meta name="robots" content="index,follow,max-image-preview:large,max-video-preview:-1">
 <link rel="canonical" href="{BASE}{path}"><link rel="icon" href="{prefix}artwork/teacher.png"><link rel="stylesheet" href="{prefix}studio.css"><meta name="theme-color" content="#f9f5ee">
 <meta property="og:type" content="{'video.other' if path.startswith('ders/') else 'website'}"><meta property="og:site_name" content="English Teacher"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="{BASE}{path}"><meta property="og:title" content="{h(title)}"><meta property="og:description" content="{h(desc)}"><meta property="og:image" content="{BASE}{image}"><meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">{structured}</script></head>
-<body><a class="skip" href="#icerik">İçeriğe geç</a><header>{brand}<nav aria-label="Ana menü"><a href="{prefix}#dersler">Dersler</a><a href="#sosyal">Sosyal medya ↗</a></nav></header><main id="icerik">{body}</main>
-<footer id="sosyal"><div>{brand}<p>Günlük İngilizce video dersleri</p></div><nav aria-label="Sosyal medya hesapları">{links}</nav><nav class="legal-links" aria-label="Yasal bilgiler">{legal_links}</nav></footer></body></html>'''
+<body><a class="skip" href="#icerik">İçeriğe geç</a><header class="masthead" id="ust"><div class="mast-inner">{brand}
+<nav class="desktop-menu" aria-label="Ders menüsü">{series_links}{archive_link}</nav>
+<details class="mobile-menu"><summary>Menü <span class="menu-lines" aria-hidden="true"></span></summary>
+<nav aria-label="Mobil menü">{archive_link}{series_links}<a href="#sosyal">Sosyal hesaplar</a></nav></details></div></header><main id="icerik">{body}</main>
+<footer class="colophon" id="sosyal"><div class="foot-inner"><div class="foot-main">
+<div class="foot-brand">{brand}<p>Günlük İngilizce video dersleri</p><a class="foot-email" href="mailto:englishrobotai@gmail.com">englishrobotai@gmail.com</a></div>
+<div><h2 id="foot-series">Dersler</h2><nav aria-labelledby="foot-series"><a href="{prefix}#dersler">Ders arşivi</a>{series_links}</nav></div>
+<div><h2 id="foot-social">Sosyal hesaplar</h2><nav class="social-list" aria-labelledby="foot-social">{links}</nav></div>
+</div><div class="foot-base"><nav aria-label="Yasal bilgiler">{legal_links}</nav><a href="#ust" class="to-top">Başa dön <span aria-hidden="true">↑</span></a></div></div></footer></body></html>'''
 
 def build():
     OUT.mkdir(exist_ok=True)
