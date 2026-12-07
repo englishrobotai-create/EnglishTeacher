@@ -11,3 +11,13 @@ footer{border-top:1px solid var(--line);padding:30px 0 38px;gap:18px}footer p{fo
 .cardbottom{font-size:14px;line-height:1.4}
 .cardbottom b{position:absolute;right:14px;top:50%;transform:translateY(-50%)}
 #dersler{padding-top:20px}.filters{margin:10px 0 14px}.filters button{min-height:44px}.filters button{padding:8px 12px}.watch{grid-template-columns:1fr;gap:20px}.watch video{max-height:55svh}.sectiontitle h2{font-size:36px}}
+
+footer{flex-wrap:wrap}
+.legal-links{width:100%;gap:8px 20px;border-top:1px solid var(--line);padding-top:12px;font-size:14px}
+.legal-links a{padding:5px 0}
+.legal{max-width:72ch;margin:0 auto;padding:12px 0 48px;overflow-wrap:anywhere}
+.legal h1{font:normal clamp(35px,6vw,60px)/1.12 Georgia,serif;letter-spacing:-.04em}
+.legal h2{font:normal 26px/1.25 Georgia,serif;margin:28px 0 8px}
+.legal p{margin:8px 0;line-height:1.7}
+.legal p a{text-decoration:underline;text-underline-offset:3px}
+.legal .date{color:#56645d;font-size:14px;margin-bottom:24px}

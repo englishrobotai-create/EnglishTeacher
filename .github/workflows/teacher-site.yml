@@ -7,6 +7,7 @@ on:
       - 'lessons/**'
       - 'artwork/**'
       - 'tools/build_site.py'
+      - 'tools/legal_pages.py'
       - 'studio.css'
       - 'studio.js'
       - '.github/workflows/teacher-site.yml'

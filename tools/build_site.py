@@ -1,4 +1,6 @@
 """Build the English Teacher website from the project's existing video lessons."""
+from legal_pages import PAGES
+
 import html
 import json
 import re
@@ -25,13 +27,14 @@ def layout(path, title, desc, body, schema, image="artwork/social.jpg"):
     prefix = "../../" if path else "./"
     brand = f'<a class="brand" href="{prefix}"><img width="44" height="44" src="{prefix}artwork/teacher.png" alt="">English Teacher</a>'
     links = "".join(f'<a rel="me" href="{h(url)}">{name} <span aria-hidden="true">↗</span></a>' for name,url in SOCIAL.items())
+    legal_links = "".join(f'<a href="{prefix}yasal/{slug}/">{h(page[0])}</a>' for slug, page in PAGES.items())
     structured = json.dumps({"@context":"https://schema.org","@graph":schema},ensure_ascii=False).replace("<",r"\u003c")
     return f'''<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{h(title)}</title>
 <meta name="description" content="{h(desc)}"><meta name="robots" content="index,follow,max-image-preview:large,max-video-preview:-1">
 <link rel="canonical" href="{BASE}{path}"><link rel="icon" href="{prefix}artwork/teacher.png"><link rel="stylesheet" href="{prefix}studio.css"><meta name="theme-color" content="#f9f5ee">
-<meta property="og:type" content="{'video.other' if path else 'website'}"><meta property="og:site_name" content="English Teacher"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="{BASE}{path}"><meta property="og:title" content="{h(title)}"><meta property="og:description" content="{h(desc)}"><meta property="og:image" content="{BASE}{image}"><meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">{structured}</script></head>
+<meta property="og:type" content="{'video.other' if path.startswith('ders/') else 'website'}"><meta property="og:site_name" content="English Teacher"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="{BASE}{path}"><meta property="og:title" content="{h(title)}"><meta property="og:description" content="{h(desc)}"><meta property="og:image" content="{BASE}{image}"><meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">{structured}</script></head>
 <body><a class="skip" href="#icerik">İçeriğe geç</a><header>{brand}<nav aria-label="Ana menü"><a href="{prefix}#dersler">Dersler</a><a href="#sosyal">Sosyal medya ↗</a></nav></header><main id="icerik">{body}</main>
-<footer id="sosyal"><div>{brand}<p>Günlük İngilizce video dersleri</p></div><nav aria-label="Sosyal medya hesapları">{links}</nav></footer></body></html>'''
+<footer id="sosyal"><div>{brand}<p>Günlük İngilizce video dersleri</p></div><nav aria-label="Sosyal medya hesapları">{links}</nav><nav class="legal-links" aria-label="Yasal bilgiler">{legal_links}</nav></footer></body></html>'''
 
 def build():
     OUT.mkdir(exist_ok=True)
@@ -70,6 +73,14 @@ def build():
         ET.SubElement(entry,f"{{{ns}}}loc").text=BASE+path
         return entry
     add_url("")
+    for slug, (title, desc, content) in PAGES.items():
+        path = f"yasal/{slug}/"
+        page = f'<article class="legal"><a class="back" href="../../">← Ana sayfa</a><h1>{h(title)}</h1><p class="date">Son güncelleme · 7 Aralık 2026</p>{content}</article>'
+        schema = {"@type": "WebPage", "name": title, "url": BASE + path, "inLanguage": "tr"}
+        folder = OUT / path
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "index.html").write_text(layout(path, title + " | English Teacher", desc, page, [schema]))
+        add_url(path)
     for idx,d in enumerate(lessons):
         title=d["youtube_title"]+" | English Teacher"
         desc=d["captions"]["youtube"].split("#")[0].strip()
