@@ -10,6 +10,8 @@ PAGES = {
 <p><a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection">GitHub Pages veri toplama açıklaması</a> · <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub gizlilik bildirimi</a></p>
 <h2>Sosyal medya bağlantıları</h2>
 <p>Alt menüde bir sosyal medya hesabını seçerseniz ilgili platforma geçersiniz. O platformdaki izleme, beğenme, yorum yapma veya mesaj gönderme işlemlerinde platformun gizlilik koşulları uygulanır.</p>
+<h2>E-postayla iletişim</h2>
+<p>Gizlilik sorularınızı <a href="mailto:englishrobotai@gmail.com">englishrobotai@gmail.com</a> adresine iletebilirsiniz. Yazdığınızda gönderen adresiniz, iletiniz ve gönderdiğiniz ekler projenin Gmail posta kutusuna ulaşır. Talebinizi değerlendirmek ve size yanıt vermek için bu bilgileri kullanırız. İlk mesajda kimlik belgesi veya başka hassas bilgiler göndermeniz gerekmez.</p>
 <h2>Kişisel verilerinize ilişkin haklar</h2>
 <p>6698 sayılı Kanun kapsamında ilgili veri sorumlusuna başvurarak kişisel verilerinizin işlenip işlenmediğini öğrenebilir, işleme ve aktarım hakkında bilgi isteyebilirsiniz. Kanundaki koşullara göre düzeltme veya silme gibi diğer haklarınızı da kullanabilirsiniz.</p>
 <p><a href="https://www.kvkk.gov.tr/Icerik/2036/Ilgili-Kisinin-Haklari">KVKK kapsamındaki hakların tam listesi</a></p>"""
@@ -32,6 +34,6 @@ PAGES = {
 <h2>Videoları yeniden yayımlama</h2>
 <p>Ders bağlantısını paylaşmak, videoyu indirip başka bir hesaba yüklemekten farklıdır. Kanunun izin verdiği kullanımlar dışında, bir videoyu, ses kaydını veya görseli yeniden yayımlamadan ya da ticari bir üründe kullanmadan önce ilgili hak sahibinden izin alın. Üçüncü taraf içeriklerinin hakları kendi sahiplerine aittir.</p>
 <h2>Hata veya hak ihlali bildirimi</h2>
-<p>Bir çeviri hatası ya da hak ihlali bildirmek için <a href="https://www.instagram.com/englishrobotai/">English Teacher Instagram hesabına</a> özel mesaj gönderebilirsiniz. Mesajda dersin bağlantısını, ilgili cümleyi veya video saniyesini ve talebinizi belirtin.</p>"""
+<p>Bir çeviri hatası ya da hak ihlali bildirmek için <a href="mailto:englishrobotai@gmail.com">englishrobotai@gmail.com</a> adresine yazabilirsiniz. Mesajda dersin bağlantısını, ilgili cümleyi veya video saniyesini ve talebinizi belirtin.</p>"""
     ),
 }
