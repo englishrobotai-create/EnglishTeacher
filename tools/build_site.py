@@ -1,0 +1,86 @@
+"""Build the English Teacher website from the project's existing video lessons."""
+import html
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "_site"
+BASE = "https://englishrobotai-create.github.io/EnglishTeacher/"
+SOCIAL = {
+    "Instagram": "https://www.instagram.com/englishrobotai/",
+    "TikTok": "https://www.tiktok.com/@english9306",
+    "YouTube": "https://www.youtube.com/channel/UCn59OQGyIixTod-kPc1OEkA",
+    "Facebook": "https://www.facebook.com/profile.php?id=61597340510093",
+    "Pinterest": "https://tr.pinterest.com/englishrobotai/",
+}
+h = html.escape
+ORG = {"@type": "Organization", "name": "English Teacher", "url": BASE,
+       "logo": BASE + "artwork/teacher.png", "sameAs": list(SOCIAL.values())}
+
+def layout(path, title, desc, body, schema, image="artwork/social.jpg"):
+    prefix = "../../" if path else "./"
+    brand = f'<a class="brand" href="{prefix}"><img width="44" height="44" src="{prefix}artwork/teacher.png" alt="">English Teacher</a>'
+    links = "".join(f'<a rel="me" href="{h(url)}">{name} <span aria-hidden="true">↗</span></a>' for name,url in SOCIAL.items())
+    structured = json.dumps({"@context":"https://schema.org","@graph":schema},ensure_ascii=False).replace("<",r"\u003c")
+    return f'''<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{h(title)}</title>
+<meta name="description" content="{h(desc)}"><meta name="robots" content="index,follow,max-image-preview:large,max-video-preview:-1">
+<link rel="canonical" href="{BASE}{path}"><link rel="icon" href="{prefix}artwork/teacher.png"><link rel="stylesheet" href="{prefix}studio.css"><meta name="theme-color" content="#f9f5ee">
+<meta property="og:type" content="{'video.other' if path else 'website'}"><meta property="og:site_name" content="English Teacher"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="{BASE}{path}"><meta property="og:title" content="{h(title)}"><meta property="og:description" content="{h(desc)}"><meta property="og:image" content="{BASE}{image}"><meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">{structured}</script></head>
+<body><a class="skip" href="#icerik">İçeriğe geç</a><header>{brand}<nav aria-label="Ana menü"><a href="{prefix}#dersler">Dersler</a><a href="#sosyal">Sosyal medya ↗</a></nav></header><main id="icerik">{body}</main>
+<footer id="sosyal"><div>{brand}<p>Günlük İngilizce video dersleri</p></div><nav aria-label="Sosyal medya hesapları">{links}</nav></footer></body></html>'''
+
+def build():
+    OUT.mkdir(exist_ok=True)
+    shutil.copytree(ROOT/"artwork", OUT/"artwork",dirs_exist_ok=True)
+    shutil.copy(ROOT/"studio.css",OUT)
+    shutil.copy(ROOT/"studio.js",OUT)
+    (OUT/"lessons").mkdir(exist_ok=True)
+    lessons = []
+    for src in sorted((ROOT/"lessons").glob("*.json"),reverse=True):
+        video = src.with_suffix(".mp4")
+        if not video.exists(): continue
+        d = json.loads(src.read_text())
+        slug = re.sub(r"[^a-z0-9]+","-",d["phrase"].lower().replace("’","").replace("'","")).strip("-")
+        path = f"ders/{slug}/"
+        if any(i["path"] == path for i in lessons): path = f"ders/{slug}-{src.stem}/"
+        thumb = f"artwork/{src.stem}.jpg"
+        subprocess.run(["ffmpeg","-loglevel","error","-y","-ss","1","-i",str(video),"-frames:v","1","-vf","scale=360:-2",str(OUT/thumb)],check=True)
+        duration = float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",str(video)]))
+        shutil.copy(video,OUT/"lessons")
+        lessons.append(dict(d,path=path,thumb=thumb,video=f"lessons/{video.name}",seconds=round(duration),date=src.stem[:10],word=bool(d.get("words"))))
+    if not lessons: raise ValueError("No video lessons")
+    def label(d): return "5 İngilizce kelime" if d["word"] else "Konuşma kalıbı"
+    def card(d):
+        key="words" if d["word"] else "phrase"
+        return f'''<a class="card {key}" data-type="{key}" href="{d["path"]}"><div class="cardtop"><span>{label(d)}</span><span>{d["seconds"]} sn</span></div><h3 lang="en">{h(d["phrase"])}</h3><div class="cardbottom"><span>{h(d["translation"])}</span><b aria-hidden="true">▶</b></div></a>'''
+    cards="".join(card(d) for d in lessons)
+    hero=f'''<section class="hero"><div class="intro"><div class="eyebrow"><i></i> GÜNLÜK İNGİLİZCE</div><h1>Hayatın içinden<br><em>İngilizce.</em></h1><p>Bir ifadeyi dinle, Türkçe karşılığını gör ve kendi cümlende kullan.</p><a class="cta" href="{lessons[0]["path"]}">▶ &nbsp; Son dersi izle</a></div><div class="portrait"><img src="artwork/classroom.webp" width="1080" height="700" alt="English Teacher’ın sınıfında geçen bir İngilizce dersi" fetchpriority="high"><span lang="en">English Teacher</span></div></section>'''
+    archive=f'''<section id="dersler"><div class="sectiontitle"><div><div class="eyebrow">VİDEO KÜTÜPHANESİ</div><h2>Ders arşivi</h2></div><span id="count" aria-live="polite">{len(lessons)} ders</span></div><div class="filters" hidden><button data-kind="all" aria-pressed="true">Tümü</button><button data-kind="phrase" aria-pressed="false">Konuşma kalıpları</button><button data-kind="words" aria-pressed="false">5 İngilizce kelime</button></div><div class="grid">{cards}</div></section><script defer src="studio.js"></script>'''
+    (OUT/"index.html").write_text(layout("","English Teacher | Günlük İngilizce video dersleri","Günlük konuşma kalıpları ve temalı İngilizce kelimeler. Kısa videolarla telaffuzu dinle, Türkçe anlamları ve örnek cümleleri incele.",hero+archive,[ORG,{"@type":"WebSite","name":"English Teacher","inLanguage":"tr","url":BASE}]))
+    ns="http://www.sitemaps.org/schemas/sitemap/0.9"
+    vns="http://www.google.com/schemas/sitemap-video/1.1"
+    ET.register_namespace("",ns); ET.register_namespace("video",vns)
+    sitemap=ET.Element(f"{{{ns}}}urlset")
+    def add_url(path):
+        entry=ET.SubElement(sitemap,f"{{{ns}}}url")
+        ET.SubElement(entry,f"{{{ns}}}loc").text=BASE+path
+        return entry
+    add_url("")
+    for idx,d in enumerate(lessons):
+        title=d["youtube_title"]+" | English Teacher"
+        desc=d["captions"]["youtube"].split("#")[0].strip()
+        rows="".join(f'<li><strong lang="en">{h(pair["english"])}</strong><span>{h(pair["turkish"])}</span></li>' for pair in (d.get("words") or d.get("examples") or []))
+        nxt=lessons[(idx+1)%len(lessons)]
+        body=f'''<a class="back" href="../../#dersler">← Ders arşivi</a><section class="watch"><video controls playsinline preload="metadata" poster="../../{d["thumb"]}" src="../../{d["video"]}" aria-label="{h(d["phrase"])}"></video><div><div class="eyebrow">{label(d)} · {d["seconds"]} sn</div><h1 lang="en">{h(d["phrase"])}</h1><p class="trans">{h(d["translation"])}</p><p>{h(desc)}</p><h2>{'Kelimeler' if d['word'] else 'Örnek cümleler'}</h2><ul>{rows}</ul><a class="next" href="../../{nxt["path"]}">Sonraki ders &nbsp;→ &nbsp; {h(nxt["phrase"])}</a></div></section>'''
+        schema={"@type":"VideoObject","name":d["youtube_title"],"description":desc,"thumbnailUrl":BASE+d["thumb"],"uploadDate":d["date"],"duration":f'PT{d["seconds"]}S',"contentUrl":BASE+d["video"],"url":BASE+d["path"],"publisher":ORG}
+        folder=OUT/d["path"];folder.mkdir(parents=True,exist_ok=True)
+        (folder/"index.html").write_text(layout(d["path"],title,desc,body,[schema],d["thumb"]))
+        v=ET.SubElement(add_url(d["path"]),f"{{{vns}}}video")
+        for k,val in {"thumbnail_loc":schema["thumbnailUrl"],"title":schema["name"],"description":desc,"content_loc":schema["contentUrl"],"duration":str(d["seconds"])}.items():
+            ET.SubElement(v,f"{{{vns}}}{k}").text=val
+    ET.ElementTree(sitemap).write(OUT/"sitemap.xml",encoding="utf-8",xml_declaration=True)
+if __name__=="__main__": build()
