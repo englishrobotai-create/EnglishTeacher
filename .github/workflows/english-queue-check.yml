@@ -4,6 +4,9 @@ on:
     workflows: ['English Robot AI publishing']
     branches: [main]
     types: [completed]
+  push:
+    branches: [main]
+    paths: ['.github/workflows/english-queue-check.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,7 +45,7 @@ jobs:
                       local = lessons.parse_due(post['dueAt']).astimezone(ISTANBUL)
                       base = Path('lessons') / f"{day}-{local.hour:02}"
                       if not base.with_suffix('.json').is_file():
-                          print('No matching lesson file for', local, service, post['id'])
+                          print('No lesson at this slot:', local, service, post['id'], post['status'], post['schedulingType'])
                           continue
                       lesson = json.loads(base.with_suffix('.json').read_text())
                       source = (post['assets'][0].get('source') if post['assets'] else None) or ''
