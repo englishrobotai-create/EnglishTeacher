@@ -187,6 +187,9 @@ def upload(video, day, hour):
 
 
 def slot_time(day, hour):
+    if day >= date(2026, 12, 9):
+        # Keep existing lesson file IDs while changing their publication times.
+        return clock(13 if hour == 17 else hour)
     return clock(hour, 30 if day >= EVENING_SCHEDULE_START else 0)
 
 
