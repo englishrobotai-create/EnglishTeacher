@@ -1,0 +1,32 @@
+{
+  "phrase": "Delivering a project",
+  "translation": "Bir projeyi teslim etmek",
+  "captions": {
+    "instagram": "Bir projeyi teslim ederken hangi kelimeler işine yarar? Beş örneği kaydet. #Günün5Kelimesi #İşİngilizcesi",
+    "tiktok": "Taslağı gönderdin. Peki “geri bildirim” İngilizcede neydi? #İngilizceKelime #İşHayatı",
+    "youtube": "Projelerde sık duyacağın beş kelimeyi kısa cümlelerle öğren. #İşİngilizcesi #Shorts"
+  },
+  "youtube_title": "Proje tesliminde 5 İngilizce kelime | Günün 5 Kelimesi",
+  "words": [
+    {
+      "english": "Deadline",
+      "turkish": "Son teslim tarihi"
+    },
+    {
+      "english": "Draft",
+      "turkish": "Taslak"
+    },
+    {
+      "english": "Revise",
+      "turkish": "Gözden geçirip düzeltmek"
+    },
+    {
+      "english": "Feedback",
+      "turkish": "Geri bildirim"
+    },
+    {
+      "english": "Submit",
+      "turkish": "Teslim etmek"
+    }
+  ]
+}
