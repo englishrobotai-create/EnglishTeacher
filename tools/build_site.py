@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "_site"
 BASE = "https://englishrobotai-create.github.io/EnglishTeacher/"
 SOCIAL = {
-    "Instagram": "https://www.instagram.com/englishrobotai/",
-    "TikTok": "https://www.tiktok.com/@english9306",
+    "Instagram": "https://www.instagram.com/english_teacher_learnin9/",
+    "TikTok": "https://www.tiktok.com/@english_teacher_learnin9",
     "YouTube": "https://www.youtube.com/channel/UCn59OQGyIixTod-kPc1OEkA",
     "Facebook": "https://www.facebook.com/profile.php?id=61597340510093",
     "Pinterest": "https://tr.pinterest.com/englishrobotai/",
