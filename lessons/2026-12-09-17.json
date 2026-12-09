@@ -1,0 +1,32 @@
+{
+  "phrase": "At the library",
+  "translation": "Kütüphanede",
+  "words": [
+    {
+      "english": "Catalog",
+      "turkish": "Katalog"
+    },
+    {
+      "english": "Reserve",
+      "turkish": "Ayırtmak"
+    },
+    {
+      "english": "Renew",
+      "turkish": "Süresini uzatmak"
+    },
+    {
+      "english": "Overdue",
+      "turkish": "İade süresi geçmiş"
+    },
+    {
+      "english": "Fine",
+      "turkish": "Gecikme cezası"
+    }
+  ],
+  "captions": {
+    "instagram": "Kütüphaneden aldığın kitabın iade süresi geçtiyse “overdue” dersin. Diğer dört kelimeyi de örnekleriyle kaydet. #Günün5Kelimesi #İngilizceKelime",
+    "tiktok": "Bir kitabın ödünç süresini uzatacaksın. Hangi kelimeyi kullanırsın, reserve mi renew mu? #İngilizcePratik #Günün5Kelimesi",
+    "youtube": "Kütüphanede kitap ayırtmak, ödünç süresini uzatmak ve gecikme cezasını sormak için beş İngilizce kelime. #Günün5Kelimesi #Shorts"
+  },
+  "youtube_title": "Kütüphanede kullanacağın 5 İngilizce kelime | Günün 5 Kelimesi"
+}
