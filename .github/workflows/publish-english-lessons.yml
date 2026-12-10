@@ -70,7 +70,11 @@ jobs:
             python publish_lessons.py validate --date "$LESSON_DATE"
             MODE=publish
           fi
-          if [[ "$CRON" == '25 20 * * *' ]]; then MODE=verify; fi
+          if [[ "$CRON" == '25 20 * * *' ]]; then
+            MODE=verify
+            # Use the day of the most recent 20:25 UTC check, including delayed runs after midnight.
+            LESSON_DATE=$(date -u --date='1225 minutes ago' +%F)
+          fi
           args=("$MODE")
           if [[ -n "$LESSON_DATE" ]]; then args+=(--date "$LESSON_DATE"); fi
           if [[ "$LESSON_HOUR" =~ ^(15|17|19|20)$ ]]; then args+=(--hour "$LESSON_HOUR"); fi
