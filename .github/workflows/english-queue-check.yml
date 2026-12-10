@@ -31,7 +31,7 @@ jobs:
           import publish_lessons as lessons
           from publish_lessons import ISTANBUL, day_posts, verified_channels
           today = datetime.now(ISTANBUL).date()
-          lessons.POSTS = lessons.POSTS.replace("assets { source }", "channelId sentAt assets { source } metadata { ... on YoutubePostMetadata { title } }")
+          lessons.POSTS = lessons.POSTS.replace("assets { source }", "channelId sentAt error { message } assets { source } metadata { ... on YoutubePostMetadata { title } }")
           hashes = {}
           errors = []
           for service, org in verified_channels().items():
@@ -79,6 +79,8 @@ jobs:
                           'status': post['status'] in ({'sent'} if day < today else {'scheduled', 'buffer', 'sent'}),
                       }
                       print(local, service, post['id'], post['status'], 'lesson', base.name, 'planned', slot, 'sentAt', sent, matches)
+                      if post.get('error'):
+                          print('Buffer delivery error', day, service, post['id'], post['error']['message'])
                       if not all(matches.values()):
                           errors.append((str(local), service))
                   if ready and seen != set(expected):
