@@ -6,6 +6,7 @@ import subprocess
 import time
 from datetime import date, datetime, time as clock, timedelta, timezone
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from zoneinfo import ZoneInfo
 
 import requests
@@ -25,6 +26,14 @@ MUTATION = """
 mutation CreateLesson($input: CreatePostInput!) {
   createPost(input: $input) {
     ... on PostActionSuccess { post { %s } }
+    ... on MutationError { message }
+  }
+}
+""" % POST_FIELDS
+MOVE_POST = """
+mutation MoveEnglishLesson($input: EditPostInput!) {
+  editPost(input: $input) {
+    ... on PostActionSuccess { post { %s channelId metadata { ... on YoutubePostMetadata { title } } } }
     ... on MutationError { message }
   }
 }
@@ -143,8 +152,6 @@ def load_lesson(day, hour):
 
 
 def configure_cloudinary():
-    from urllib.parse import urlsplit
-
     value = required("CLOUDINARY_URL").strip("\"'")
     value = value.removeprefix("export ").removeprefix("CLOUDINARY_URL=").strip().strip("\"'")
     try:
@@ -233,6 +240,50 @@ def check_post(post, due, caption, verifying):
     return post["id"]
 
 
+def lesson_source(post):
+    assets = post.get("assets") or []
+    return (assets[0].get("source") or "") if len(assets) == 1 else ""
+
+
+def move_pending_post(post, service, due, lesson, video):
+    if post["status"] not in {"buffer", "scheduled"} or post["schedulingType"] != "automatic":
+        raise RuntimeError(f"Başka saatteki gönderinin durumu: {post['status']}.")
+    source = lesson_source(post)
+    address = urlsplit(source)
+    media_host = address.netloc.lower()
+    if address.scheme != "https" or not (
+        media_host == "res.cloudinary.com" or media_host.endswith(".buffer.com")
+        or (media_host == "raw.githubusercontent.com" and address.path.startswith("/englishrobotai-create/EnglishTeacher/"))
+    ):
+        raise RuntimeError("Taşınacak gönderinin video kaynağı doğrulanamadı.")
+    # Confirm the original media before changing its slot. Send no Buffer credentials to the CDN.
+    try:
+        response = requests.get(source, stream=True, timeout=(8, 40), allow_redirects=False)
+        with response, video.open("rb") as reference:
+            if response.status_code != 200:
+                raise RuntimeError("Taşınacak gönderinin videosu okunamadı.")
+            for piece in response.iter_content(65536):
+                if piece != reference.read(len(piece)):
+                    raise RuntimeError("Başka saatteki videonun içeriği bu dersle eşleşmiyor.")
+            if reference.read(1):
+                raise RuntimeError("Başka saatteki video eksik.")
+    except requests.RequestException:
+        raise RuntimeError("Taşınacak gönderinin videosu okunamadı.") from None
+    caption = lesson["captions"][service]
+    payload = {"id": post["id"], "mode": "customScheduled", "dueAt": due.isoformat()}
+    if post["text"].strip() != caption.strip():
+        payload["text"] = caption
+    result = buffer(MOVE_POST, {"input": payload})["editPost"]
+    moved = result.get("post")
+    if not moved:
+        raise RuntimeError("Buffer saat değişikliğini kabul etmedi: " + result.get("message", "Bilinmeyen neden."))
+    if (moved["id"] != post["id"] or moved["channelId"] != CHANNELS[service]
+            or lesson_source(moved) != source
+            or (service == "youtube" and (moved.get("metadata") or {}).get("title") != lesson["youtube_title"])):
+        raise RuntimeError("Taşınan Buffer kaydının kanal, kimlik, medya veya başlık bilgisi eşleşmiyor.")
+    return check_post(moved, due, caption, False)
+
+
 def plan(day, hour, lesson, video, organizations, mode):
     url = None
     errors = []
@@ -244,15 +295,22 @@ def plan(day, hour, lesson, video, organizations, mode):
             records = [post for post in day_records if parse_due(post["dueAt"]) == due]
             if len(records) > 1:
                 raise RuntimeError("Aynı saat için birden fazla Buffer gönderisi var.")
-            if any(post["text"].strip() == caption.strip() and parse_due(post["dueAt"]) != due
-                   for post in day_records):
-                raise RuntimeError("Bu ders başka bir saatte zaten planlanmış veya yayımlanmış.")
+            elsewhere = [
+                post for post in day_records if parse_due(post["dueAt"]) != due and (
+                    post["text"].strip() == caption.strip()
+                    or Path(unquote(urlsplit(lesson_source(post)).path)).name == video.name
+                )
+            ]
+            if len(elsewhere) > 1 or (elsewhere and records):
+                raise RuntimeError("Derse ait birden çok kayıt veya dolu hedef saat var.")
             if records:
                 post_id = check_post(records[0], due, caption, mode == "verify")
             elif mode == "verify":
                 raise RuntimeError("Yayın kaydı bulunamadı.")
             elif due < datetime.now(timezone.utc) + timedelta(minutes=5):
                 raise RuntimeError("Yayın saati geçti veya beş dakikadan az kaldı.")
+            elif elsewhere:
+                post_id = move_pending_post(elsewhere[0], service, due, lesson, video)
             else:
                 if url is None:
                     url = upload(video, day, hour)
