@@ -14,6 +14,7 @@ import requests
 ISTANBUL = ZoneInfo("Europe/Istanbul")
 ROOT = Path(__file__).resolve().parent
 PUBLISH_HOURS = (17, 19)
+WEBCAM_HOUR = 16
 EVENING_SCHEDULE_START = date(2026, 12, 6)
 NEW_SCHEDULE_START = date(2026, 12, 5)
 CHANNELS = {
@@ -108,7 +109,7 @@ def verified_channels():
 
 
 def load_lesson(day, hour):
-    directory = ROOT / "lessons"
+    directory = ROOT / ("webcam-lessons" if hour == WEBCAM_HOUR else "lessons")
     path = directory / f"{day}-{hour}.json"
     if day < NEW_SCHEDULE_START and hour == 19 and not path.exists():
         path = directory / f"{day}.json"
@@ -121,6 +122,9 @@ def load_lesson(day, hour):
             raise RuntimeError(f"{path.name}: {field} boş veya geçersiz.")
     vocabulary = hour == 17 and day >= NEW_SCHEDULE_START
     field, count = ("words", 5) if vocabulary else ("examples", 2)
+    duration = 20 if vocabulary and day >= EVENING_SCHEDULE_START else 15
+    if hour == WEBCAM_HOUR:
+        count, duration = 4, 30
     entries = raw.get(field)
     if not isinstance(entries, list) or len(entries) != count or any(
         not isinstance(entry, dict)
@@ -142,7 +146,6 @@ def load_lesson(day, hour):
         "ffprobe", "-v", "error", "-show_entries",
         "format=duration:stream=codec_name,width,height", "-of", "json", str(video),
     ], text=True))
-    duration = 20 if vocabulary and day >= EVENING_SCHEDULE_START else 15
     if abs(float(media["format"]["duration"]) - duration) > 0.05:
         raise RuntimeError(f"Video süresi {duration} saniye olmalı.")
     if not any(s.get("width") == 1080 and s.get("height") == 1920 and s["codec_name"] == "h264"
@@ -194,6 +197,8 @@ def upload(video, day, hour):
 
 
 def slot_time(day, hour):
+    if hour == WEBCAM_HOUR:
+        return clock(hour)
     if day >= date(2026, 12, 9):
         # Keep existing lesson file IDs while changing their publication times.
         return clock(13 if hour == 17 else hour)
@@ -342,7 +347,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=("validate", "preflight", "publish", "verify"))
     parser.add_argument("--date", type=date.fromisoformat)
-    parser.add_argument("--hour", type=int, choices=(15, 17, 19, 20))
+    parser.add_argument("--hour", type=int, choices=(15, WEBCAM_HOUR, 17, 19, 20))
     args = parser.parse_args()
     today = datetime.now(ISTANBUL).date()
     day = args.date or today
@@ -361,6 +366,9 @@ def main():
     day_hours = PUBLISH_HOURS
     if day < EVENING_SCHEDULE_START:
         day_hours = (15, 17, 19) if day >= NEW_SCHEDULE_START else (19, 20)
+    webcam_lesson = ROOT / "webcam-lessons" / f"{day}-{WEBCAM_HOUR}.json"
+    if args.hour == WEBCAM_HOUR or (args.mode == "verify" and webcam_lesson.is_file()):
+        day_hours = (*day_hours, WEBCAM_HOUR)
     if args.hour and args.hour not in day_hours:
         parser.error("Seçilen saat bu tarihin yayın planında yok.")
     hours = (args.hour,) if args.hour else day_hours
