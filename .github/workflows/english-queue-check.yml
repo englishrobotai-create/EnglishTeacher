@@ -39,9 +39,12 @@ jobs:
                   posts = list(day_posts(service, org, day))
                   print(day, service, len(posts), 'records')
                   hours = lessons.PUBLISH_HOURS if day >= lessons.EVENING_SCHEDULE_START else ((15, 17, 19) if day >= lessons.NEW_SCHEDULE_START else (19, 20))
+                  webcam = Path('webcam-lessons') / f'{day}-{lessons.WEBCAM_HOUR:02}'
+                  if webcam.with_suffix('.json').is_file():
+                      hours = (*hours, lessons.WEBCAM_HOUR)
                   expected = {}
                   for hour in hours:
-                      base = Path('lessons') / f'{day}-{hour:02}'
+                      base = webcam if hour == lessons.WEBCAM_HOUR else Path('lessons') / f'{day}-{hour:02}'
                       if day < lessons.NEW_SCHEDULE_START and hour == 19 and not base.with_suffix('.json').exists():
                           base = Path('lessons') / str(day)
                       if base.with_suffix('.json').is_file():
