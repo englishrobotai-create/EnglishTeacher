@@ -15,6 +15,7 @@ ISTANBUL = ZoneInfo("Europe/Istanbul")
 ROOT = Path(__file__).resolve().parent
 PUBLISH_HOURS = (17, 19)
 WEBCAM_HOUR = 16
+PROFILE_COVER_SERVICES = {"instagram", "tiktok"}
 EVENING_SCHEDULE_START = date(2026, 12, 6)
 NEW_SCHEDULE_START = date(2026, 12, 5)
 CHANNELS = {
@@ -47,6 +48,18 @@ query LessonPosts($input: PostsInput!, $after: String) {
   }
 }
 """ % POST_FIELDS
+COVER_POST_FIELDS = POST_FIELDS.replace(
+    "assets { source }", "assets { id source ... on VideoAsset { video { title thumbnailOffset } } }",
+)
+COVER_POSTS = POSTS.replace(POST_FIELDS, COVER_POST_FIELDS)
+EDIT_COVER = """
+mutation SetEnglishProfileCover($input: EditPostInput!) {
+  editPost(input: $input) {
+    ... on PostActionSuccess { post { %s channelId } }
+    ... on MutationError { message }
+  }
+}
+""" % COVER_POST_FIELDS
 
 
 def required(name):
@@ -83,14 +96,14 @@ def buffer(query, variables=None):
     raise RuntimeError("Buffer erişilemedi.")
 
 
-def verified_channels():
+def verified_channels(*, log_profiles=False):
     accounts = buffer("{ account { organizations { id } } }")["account"]["organizations"]
     found = {}
     for account in accounts:
         organization = account["id"]
         query = """query Channels($input: ChannelsInput!) {
           channels(input: $input) {
-            id service type isDisconnected isLocked isQueuePaused
+            id service type isDisconnected isLocked isQueuePaused externalLink
           }
         }"""
         data = buffer(query, {"input": {"organizationId": organization}})
@@ -102,6 +115,9 @@ def verified_channels():
             if blocked or (service == "instagram" and channel["type"] == "profile"):
                 raise RuntimeError(f"{service} otomatik yayına hazır değil.")
             found[service] = organization
+            if log_profiles and channel.get("externalLink"):
+                link = urlsplit(channel["externalLink"])._replace(query="", fragment="").geturl()
+                print(f"Buffer kanalı {service}: {link}")
     missing = CHANNELS.keys() - found.keys()
     if missing:
         raise RuntimeError("Buffer hesabında doğrulanamayan kanallar: " + ", ".join(sorted(missing)))
@@ -125,6 +141,9 @@ def load_lesson(day, hour):
     duration = 20 if vocabulary and day >= EVENING_SCHEDULE_START else 15
     if hour == WEBCAM_HOUR:
         count, duration = 4, 30
+        offset = raw.get("cover_offset_ms")
+        if offset is not None and (type(offset) is not int or not 0 <= offset < duration * 1000):
+            raise RuntimeError(f"{path.name}: kapak karesi video süresi içinde olmalı.")
     entries = raw.get(field)
     if not isinstance(entries, list) or len(entries) != count or any(
         not isinstance(entry, dict)
@@ -213,7 +232,7 @@ def parse_due(value):
     return datetime.fromisoformat(value.replace("Z", "+00:00")) if value else None
 
 
-def day_posts(service, organization, day):
+def day_posts(service, organization, day, *, read_cover=False):
     channel_id = CHANNELS[service]
     start = datetime.combine(day, clock(0), ISTANBUL)
     filters = {
@@ -222,8 +241,9 @@ def day_posts(service, organization, day):
         "endDate": (start + timedelta(days=1)).astimezone(timezone.utc).isoformat(),
     }
     after = None
+    query = COVER_POSTS if read_cover else POSTS
     while True:
-        data = buffer(POSTS, {"input": {"organizationId": organization, "filter": filters}, "after": after})
+        data = buffer(query, {"input": {"organizationId": organization, "filter": filters}, "after": after})
         connection = data["posts"]
         for edge in connection["edges"]:
             post = edge["node"]
@@ -248,6 +268,45 @@ def check_post(post, due, caption, verifying):
 def lesson_source(post):
     assets = post.get("assets") or []
     return (assets[0].get("source") or "") if len(assets) == 1 else ""
+
+
+def cover_metadata(hour, service, lesson):
+    if hour != WEBCAM_HOUR or service not in PROFILE_COVER_SERVICES:
+        return {}
+    offset = lesson.get("cover_offset_ms")
+    return {} if offset is None else {"thumbnailOffset": offset}
+
+
+def set_pending_cover(post, service, due, caption, metadata):
+    if post["status"] not in {"buffer", "scheduled"}:
+        raise RuntimeError("Kapak düzenlemek için gönderi Buffer kuyruğunda beklemeli.")
+    if not metadata:
+        raise RuntimeError("Bu derste doğrulanmış kapak karesi zamanı yok.")
+    assets = post.get("assets") or []
+    if len(assets) != 1 or not isinstance(assets[0].get("video"), dict):
+        raise RuntimeError("Gönderinin video eki doğrulanamadı.")
+    asset = assets[0]
+    if asset["video"].get("thumbnailOffset") == metadata["thumbnailOffset"]:
+        return post["id"]
+    identity = {"id": asset["id"]} if asset.get("id") else {"url": asset["source"]}
+    if asset["video"].get("title"):
+        metadata = {**metadata, "title": asset["video"]["title"]}
+    payload = {"id": post["id"], "assets": [{"video": {**identity, "metadata": metadata}}]}
+    result = buffer(EDIT_COVER, {"input": payload})["editPost"]
+    updated = result.get("post")
+    if not updated:
+        raise RuntimeError("Buffer kapak değişikliğini kabul etmedi: " + result.get("message", "Bilinmeyen neden."))
+    post_id = check_post(updated, due, caption, False)
+    updated_assets = updated["assets"]
+    if (post_id != post["id"] or updated["channelId"] != CHANNELS[service]
+            or updated["status"] not in {"buffer", "scheduled"} or len(updated_assets) != 1):
+        raise RuntimeError("Kapak düzenlemesi sonrasında kuyruk kaydı doğrulanamadı.")
+    fresh = updated_assets[0]
+    if (fresh.get("source") != asset["source"] and not (asset.get("id") and fresh.get("id") == asset["id"])):
+        raise RuntimeError("Kapak düzenlemesinden sonra video kaynağı eşleşmedi.")
+    if (fresh.get("video") or {}).get("thumbnailOffset") != metadata["thumbnailOffset"]:
+        raise RuntimeError("Kaydedilen kapak karesinin zamanı doğrulanamadı.")
+    return post_id
 
 
 def move_pending_post(post, service, due, lesson, video):
@@ -293,10 +352,13 @@ def plan(day, hour, lesson, video, organizations, mode):
     url = None
     errors = []
     for service, organization in organizations.items():
+        if mode == "cover" and service not in PROFILE_COVER_SERVICES:
+            continue
         try:
             due = due_at(day, hour)
             caption = lesson["captions"][service]
-            day_records = list(day_posts(service, organization, day))
+            metadata = cover_metadata(hour, service, lesson)
+            day_records = list(day_posts(service, organization, day, read_cover=mode == "cover"))
             records = [post for post in day_records if parse_due(post["dueAt"]) == due]
             if len(records) > 1:
                 raise RuntimeError("Aynı saat için birden fazla Buffer gönderisi var.")
@@ -310,7 +372,10 @@ def plan(day, hour, lesson, video, organizations, mode):
                 raise RuntimeError("Derse ait birden çok kayıt veya dolu hedef saat var.")
             if records:
                 post_id = check_post(records[0], due, caption, mode == "verify")
-            elif mode == "verify":
+                if mode == "cover":
+                    post_id = set_pending_cover(records[0], service, due, caption, metadata)
+                    print(f"{service} kapak karesi: {metadata['thumbnailOffset']} ms")
+            elif mode in {"cover", "verify"}:
                 raise RuntimeError("Yayın kaydı bulunamadı.")
             elif due < datetime.now(timezone.utc) + timedelta(minutes=5):
                 raise RuntimeError("Yayın saati geçti veya beş dakikadan az kaldı.")
@@ -319,9 +384,12 @@ def plan(day, hour, lesson, video, organizations, mode):
             else:
                 if url is None:
                     url = upload(video, day, hour)
+                asset = {"url": url}
+                if metadata:
+                    asset["metadata"] = metadata
                 payload = {
                     "channelId": CHANNELS[service], "text": caption,
-                    "assets": [{"video": {"url": url}}],
+                    "assets": [{"video": asset}],
                     "schedulingType": "automatic", "mode": "customScheduled",
                     "dueAt": due.isoformat(),
                 }
@@ -345,10 +413,12 @@ def plan(day, hour, lesson, video, organizations, mode):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=("validate", "preflight", "publish", "verify"))
+    parser.add_argument("mode", choices=("validate", "preflight", "publish", "verify", "cover"))
     parser.add_argument("--date", type=date.fromisoformat)
     parser.add_argument("--hour", type=int, choices=(15, WEBCAM_HOUR, 17, 19, 20))
     args = parser.parse_args()
+    if args.mode == "cover" and (args.hour != WEBCAM_HOUR or args.date is None):
+        parser.error("Kapak düzenlemesi için tarih ve 16.00 saati gerekli.")
     today = datetime.now(ISTANBUL).date()
     day = args.date or today
     if args.mode == "preflight":
@@ -372,7 +442,7 @@ def main():
     if args.hour and args.hour not in day_hours:
         parser.error("Seçilen saat bu tarihin yayın planında yok.")
     hours = (args.hour,) if args.hour else day_hours
-    organizations = verified_channels() if args.mode != "validate" else {}
+    organizations = verified_channels(log_profiles=args.mode == "cover") if args.mode != "validate" else {}
     errors = []
     lessons = {}
     for hour in hours:

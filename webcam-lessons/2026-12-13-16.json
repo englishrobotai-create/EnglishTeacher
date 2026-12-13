@@ -1,6 +1,7 @@
 {
   "phrase": "worth",
   "translation": "Değmek, değerinde olmak.",
+  "cover_offset_ms": 3500,
   "examples": [
     {
       "english": "Is it worth the price?",

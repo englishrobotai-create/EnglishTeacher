@@ -9,7 +9,7 @@ on:
       mode:
         description: Operation
         type: choice
-        options: [validate, publish, verify]
+        options: [validate, publish, verify, cover]
         default: validate
       date:
         description: Istanbul lesson date (YYYY-MM-DD)
@@ -49,8 +49,9 @@ jobs:
         shell: bash
         run: |
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            LESSON_DATE=$(cat webcam-lessons/ready.txt)
-            MODE=publish
+            mapfile -t marker < webcam-lessons/ready.txt
+            LESSON_DATE="${marker[0]}"
+            MODE="${marker[1]:-publish}"
           fi
           if [[ "$MODE" == publish ]]; then
             python publish_lessons.py validate --date "$LESSON_DATE" --hour 16
