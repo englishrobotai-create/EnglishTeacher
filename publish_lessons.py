@@ -52,6 +52,7 @@ COVER_POST_FIELDS = POST_FIELDS.replace(
     "assets { source }", "assets { id source ... on VideoAsset { video { title thumbnailOffset } } }",
 )
 COVER_POSTS = POSTS.replace(POST_FIELDS, COVER_POST_FIELDS)
+STATUS_POSTS = COVER_POSTS.replace("schedulingType assets", "schedulingType externalLink sentAt assets")
 EDIT_COVER = """
 mutation SetEnglishProfileCover($input: EditPostInput!) {
   editPost(input: $input) {
@@ -232,7 +233,7 @@ def parse_due(value):
     return datetime.fromisoformat(value.replace("Z", "+00:00")) if value else None
 
 
-def day_posts(service, organization, day, *, read_cover=False):
+def day_posts(service, organization, day, *, mode=None):
     channel_id = CHANNELS[service]
     start = datetime.combine(day, clock(0), ISTANBUL)
     filters = {
@@ -241,7 +242,7 @@ def day_posts(service, organization, day, *, read_cover=False):
         "endDate": (start + timedelta(days=1)).astimezone(timezone.utc).isoformat(),
     }
     after = None
-    query = COVER_POSTS if read_cover else POSTS
+    query = {"cover": COVER_POSTS, "status": STATUS_POSTS}.get(mode, POSTS)
     while True:
         data = buffer(query, {"input": {"organizationId": organization, "filter": filters}, "after": after})
         connection = data["posts"]
@@ -358,7 +359,7 @@ def plan(day, hour, lesson, video, organizations, mode):
             due = due_at(day, hour)
             caption = lesson["captions"][service]
             metadata = cover_metadata(hour, service, lesson)
-            day_records = list(day_posts(service, organization, day, read_cover=mode == "cover"))
+            day_records = list(day_posts(service, organization, day, mode=mode))
             records = [post for post in day_records if parse_due(post["dueAt"]) == due]
             if len(records) > 1:
                 raise RuntimeError("Aynı saat için birden fazla Buffer gönderisi var.")
@@ -375,7 +376,13 @@ def plan(day, hour, lesson, video, organizations, mode):
                 if mode == "cover":
                     post_id = set_pending_cover(records[0], service, due, caption, metadata)
                     print(f"{service} kapak karesi: {metadata['thumbnailOffset']} ms")
-            elif mode in {"cover", "verify"}:
+                if mode == "status":
+                    record = records[0]
+                    link = urlsplit(record.get("externalLink") or "")._replace(query="", fragment="").geturl()
+                    assets = record.get("assets") or []
+                    offset = (assets[0].get("video") or {}).get("thumbnailOffset") if len(assets) == 1 else None
+                    print(f"{service} {due.astimezone(ISTANBUL):%H:%M}: durum={record['status']} kapak={offset} bağlantı={link}")
+            elif mode in {"cover", "verify", "status"}:
                 raise RuntimeError("Yayın kaydı bulunamadı.")
             elif due < datetime.now(timezone.utc) + timedelta(minutes=5):
                 raise RuntimeError("Yayın saati geçti veya beş dakikadan az kaldı.")
@@ -413,7 +420,7 @@ def plan(day, hour, lesson, video, organizations, mode):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=("validate", "preflight", "publish", "verify", "cover"))
+    parser.add_argument("mode", choices=("validate", "preflight", "publish", "verify", "cover", "status"))
     parser.add_argument("--date", type=date.fromisoformat)
     parser.add_argument("--hour", type=int, choices=(15, WEBCAM_HOUR, 17, 19, 20))
     args = parser.parse_args()
@@ -437,12 +444,12 @@ def main():
     if day < EVENING_SCHEDULE_START:
         day_hours = (15, 17, 19) if day >= NEW_SCHEDULE_START else (19, 20)
     webcam_lesson = ROOT / "webcam-lessons" / f"{day}-{WEBCAM_HOUR}.json"
-    if args.hour == WEBCAM_HOUR or (args.mode == "verify" and webcam_lesson.is_file()):
+    if args.hour == WEBCAM_HOUR or (args.mode in {"verify", "status"} and webcam_lesson.is_file()):
         day_hours = (*day_hours, WEBCAM_HOUR)
     if args.hour and args.hour not in day_hours:
         parser.error("Seçilen saat bu tarihin yayın planında yok.")
     hours = (args.hour,) if args.hour else day_hours
-    organizations = verified_channels(log_profiles=args.mode == "cover") if args.mode != "validate" else {}
+    organizations = verified_channels(log_profiles=args.mode in {"cover", "status"}) if args.mode != "validate" else {}
     errors = []
     lessons = {}
     for hour in hours:

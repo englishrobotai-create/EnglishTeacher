@@ -9,7 +9,7 @@ on:
       mode:
         description: Operation
         type: choice
-        options: [validate, publish, verify, cover]
+        options: [validate, publish, verify, cover, status]
         default: validate
       date:
         description: Istanbul lesson date (YYYY-MM-DD)
@@ -52,6 +52,9 @@ jobs:
             mapfile -t marker < webcam-lessons/ready.txt
             LESSON_DATE="${marker[0]}"
             MODE="${marker[1]:-publish}"
+          fi
+          if [[ "$MODE" == status ]]; then
+            exec python publish_lessons.py status --date "$LESSON_DATE"
           fi
           if [[ "$MODE" == publish ]]; then
             python publish_lessons.py validate --date "$LESSON_DATE" --hour 16
