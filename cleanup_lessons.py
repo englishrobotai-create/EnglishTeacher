@@ -1,9 +1,10 @@
 """Remove only EnglishRobotAI video copies with complete Buffer publication evidence."""
+import os
 import re
 from collections import defaultdict
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
-from publish_lessons import CHANNELS, ISTANBUL, buffer, configure_cloudinary, verified_channels
+from publish_lessons import CHANNELS, FACEBOOK_START, ISTANBUL, buffer, configure_cloudinary, verified_channels
 
 POSTS = """
 query RetentionPosts($input: PostsInput!, $after: String) {
@@ -13,7 +14,7 @@ query RetentionPosts($input: PostsInput!, $after: String) {
   }
 }
 """
-LESSON_ID = re.compile(r"english-robot-ai/\d{4}-\d{2}-\d{2}-(15|17|19|20|21)")
+LESSON_ID = re.compile(r"english-robot-ai/\d{4}-\d{2}-\d{2}-(15|16|17|19|20|21)")
 
 
 def channel_evidence(organizations):
@@ -80,6 +81,22 @@ def main():
         if latest is None or latest > cutoff:
             print(f"Keep {key}: missing confirmation or retention period still active")
             continue
+        day_text, hour_text = key.rsplit("/", 1)[1].rsplit("-", 1)
+        day, hour = date.fromisoformat(day_text), int(hour_text)
+        if day < FACEBOOK_START:
+            print(f"Keep {key}: historical YouTube publication used the former Buffer channel")
+            continue
+        if hour in (16, 19):
+            if not os.environ.get("YOUTUBE_PILOT_OAUTH"):
+                print(f"Keep {key}: YouTube publication cannot be verified")
+                continue
+            try:
+                from youtube_lessons import public_time
+                if public_time(day, hour) > cutoff:
+                    continue
+            except Exception:
+                print(f"Keep {key}: missing YouTube publication evidence")
+                continue
         current = cloudinary.api.resource(key, resource_type="video", type="upload")
         if any(current[k] != asset[k] for k in ("asset_id", "version", "secure_url")):
             print(f"Keep {key}: asset changed")

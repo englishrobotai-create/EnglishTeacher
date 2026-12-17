@@ -1,0 +1,127 @@
+name: English Teacher YouTube Shorts
+on:
+  push:
+    branches: [main]
+    paths: ['lessons/ready.txt', 'webcam-lessons/ready.txt']
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [check, schedule, verify]
+        default: check
+      date:
+        description: Istanbul lesson date (YYYY-MM-DD); default is today
+        type: string
+      hour:
+        type: choice
+        options: [both, '16', '19']
+        default: both
+  schedule:
+    - cron: '25 20 * * *'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  youtube:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        hour: [16, 19]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: youtube-english-teacher-${{ matrix.hour }}
+      cancel-in-progress: false
+    env:
+      HOUR: ${{ matrix.hour }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select the prepared lesson
+        id: slot
+        env:
+          MANUAL_MODE: ${{ inputs.mode }}
+          MANUAL_DATE: ${{ inputs.date }}
+          MANUAL_HOUR: ${{ inputs.hour }}
+        run: |
+          set -euo pipefail
+          day=${MANUAL_DATE:-$(TZ=Europe/Istanbul date +%F)}
+          mode=${MANUAL_MODE:-schedule}
+          marker=lessons/ready.txt
+          if [[ "$HOUR" == 16 ]]; then marker=webcam-lessons/ready.txt; fi
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            mode=verify
+            day=$(date -u --date='1225 minutes ago' +%F)
+          fi
+          if [[ -n "$MANUAL_HOUR" && "$MANUAL_HOUR" != both && "$MANUAL_HOUR" != "$HOUR" ]]; then exit 0; fi
+          if [[ "$mode" == check && "$MANUAL_HOUR" == both && "$HOUR" == 19 ]]; then exit 0; fi
+          if [[ "$day" < 2026-12-18 && "$mode" != check ]]; then exit 0; fi
+          if [[ "$mode" == schedule ]]; then
+            if [[ "$(sed -n '1p' "$marker" | tr -d '\r')" != "$day" ]]; then
+              echo "Waiting for the $HOUR.00 ready marker for $day"
+              if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then exit 1; fi
+              exit 0
+            fi
+            if [[ "$HOUR" == 16 && -n "$(sed -n '2p' "$marker" | tr -d '\r')" && "$(sed -n '2p' "$marker" | tr -d '\r')" != publish ]]; then exit 0; fi
+            mode=inspect
+          fi
+          [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
+          printf 'day=%s\nmode=%s\n' "$day" "$mode" >> "$GITHUB_OUTPUT"
+      - name: Check YouTube connection configuration
+        if: steps.slot.outputs.mode != ''
+        env:
+          HAS_OAUTH: ${{ secrets.YOUTUBE_PILOT_OAUTH != '' }}
+        run: |
+          if [[ "$HAS_OAUTH" != true ]]; then
+            echo "::error::GitHub Actions secret YOUTUBE_PILOT_OAUTH is missing. See YOUTUBE-PILOT.md."
+            exit 1
+          fi
+      - name: Install dependencies
+        if: steps.slot.outputs.mode != ''
+        run: |
+          python -m pip install 'google-api-python-client>=2,<3' 'google-auth-oauthlib>=1,<2' 'requests>=2.32,<3'
+          if ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - name: Check the channel and existing lesson
+        id: inspect
+        if: steps.slot.outputs.mode != ''
+        env:
+          YOUTUBE_PILOT_OAUTH: ${{ secrets.YOUTUBE_PILOT_OAUTH }}
+          DAY: ${{ steps.slot.outputs.day }}
+          MODE: ${{ steps.slot.outputs.mode }}
+        run: python youtube_lessons.py "$MODE" --date "$DAY" --hour "$HOUR"
+      - name: Check for an earlier upload attempt
+        if: steps.inspect.outputs.upload == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAY: ${{ steps.slot.outputs.day }}
+        run: |
+          set -euo pipefail
+          key="youtube-upload-$DAY-$HOUR"
+          count=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$key" --jq '.total_count')
+          if [[ "$count" != 0 ]]; then
+            echo "::error::A previous attempt exists and the matching video is not visible. Check YouTube Studio before retrying."
+            exit 1
+          fi
+          printf '%s\n' "$key" > "$RUNNER_TEMP/youtube-slot.txt"
+      - name: Record the attempt before sending the video
+        if: steps.inspect.outputs.upload == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: youtube-upload-${{ steps.slot.outputs.day }}-${{ matrix.hour }}
+          path: ${{ runner.temp }}/youtube-slot.txt
+          if-no-files-found: error
+          retention-days: 7
+      - name: Schedule and confirm the video on YouTube
+        if: steps.inspect.outputs.upload == 'yes'
+        env:
+          YOUTUBE_PILOT_OAUTH: ${{ secrets.YOUTUBE_PILOT_OAUTH }}
+          DAY: ${{ steps.slot.outputs.day }}
+          SLOT_RESERVED: ${{ steps.slot.outputs.day }}-${{ matrix.hour }}
+        run: python youtube_lessons.py upload --date "$DAY" --hour "$HOUR"

@@ -17,21 +17,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python -m pip install 'requests>=2.32,<3'
-      - name: Identify the Facebook Page in the English Teacher workspace
-        env:
-          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
-        run: |
-          python - <<'PY'
-          from publish_lessons import buffer, CHANNELS
-          orgs = buffer("{ account { organizations { id } } }")["account"]["organizations"]
-          for org in orgs:
-              rows = buffer("""query($input: ChannelsInput!) {
-                channels(input: $input) { id name service type isLocked isDisconnected isQueuePaused }
-              }""", {"input": {"organizationId": org["id"]}})["channels"]
-              ids = {row["id"] for row in rows}
-              if {CHANNELS["instagram"], CHANNELS["tiktok"]} <= ids:
-                  print("English Teacher Facebook Pages:", [row for row in rows if row["service"] == "facebook" and row["type"] == "page"])
-          PY
       - name: Check yesterday and today in the English channels
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
@@ -46,11 +31,13 @@ jobs:
           import publish_lessons as lessons
           from publish_lessons import ISTANBUL, day_posts, verified_channels
           today = datetime.now(ISTANBUL).date()
-          lessons.POSTS = lessons.POSTS.replace("assets { source }", "channelId sentAt error { message } assets { source } metadata { ... on YoutubePostMetadata { title } }")
+          lessons.POSTS = lessons.POSTS.replace("assets { source }", "channelId sentAt error { message } assets { source } metadata { ... on FacebookPostMetadata { type } }")
           hashes = {}
           errors = []
-          for service, org in verified_channels().items():
+          for service, org in verified_channels(log_profiles=True).items():
               for day in (today - timedelta(days=1), today):
+                  if service == "facebook" and day < lessons.FACEBOOK_START:
+                      continue
                   posts = list(day_posts(service, org, day))
                   print(day, service, len(posts), 'records')
                   hours = lessons.PUBLISH_HOURS if day >= lessons.EVENING_SCHEDULE_START else ((15, 17, 19) if day >= lessons.NEW_SCHEDULE_START else (19, 20))
@@ -72,7 +59,7 @@ jobs:
                       local = lessons.parse_due(post['dueAt']).astimezone(ISTANBUL)
                       sent = lessons.parse_due(post.get('sentAt'))
                       sent = sent.astimezone(ISTANBUL).isoformat() if sent else None
-                      by_caption = [slot for slot, (_, data) in expected.items() if data['captions'][service] == post['text']]
+                      by_caption = [slot for slot, (_, data) in expected.items() if data['captions'].get(service, data['captions']['instagram']) == post['text']]
                       slot = by_caption[0] if len(by_caption) == 1 else local.time()
                       if slot not in expected:
                           print(local, service, post['id'], post['status'], 'sentAt', sent, 'unmatched lesson', (post.get('metadata') or {}).get('title'), post['text'])
@@ -88,9 +75,9 @@ jobs:
                           response.raise_for_status()
                           hashes[source] = hashlib.sha256(response.content).digest()
                       matches = {
-                          'caption': post['text'] == lesson['captions'][service],
+                          'caption': post['text'] == lesson['captions'].get(service, lesson['captions']['instagram']),
                           'video': hashes.get(source) == hashlib.sha256(base.with_suffix('.mp4').read_bytes()).digest(),
-                          'title': service != 'youtube' or (post.get('metadata') or {}).get('title') == lesson['youtube_title'],
+                          'reel': service != 'facebook' or (post.get('metadata') or {}).get('type') == 'reel',
                           'time': local.time() == slot,
                           'channel': post['channelId'] == lessons.CHANNELS[service],
                           'automatic': post['schedulingType'] == 'automatic',

@@ -18,17 +18,22 @@ SCOPES = (
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube.readonly",
 )
+EXPECTED_CHANNEL = "UCn59OQGyIixTod-kPc1OEkA"
 TOKEN_URI = "https://oauth2.googleapis.com/token"
 ROOT = Path(__file__).resolve().parent
 
 
-def verify_channel(api, expected):
-    if not re.fullmatch(r"UC[A-Za-z0-9_-]{22}", expected):
-        raise ValueError("Expected a YouTube channel ID starting with UC.")
-    items = api.channels().list(part="snippet", mine=True, maxResults=2).execute().get("items", [])
+def channel_info(api, expected):
+    if expected != EXPECTED_CHANNEL:
+        raise ValueError("Select the YouTube channel linked by the English Teacher project site.")
+    items = api.channels().list(part="snippet,contentDetails", mine=True, maxResults=2).execute().get("items", [])
     if len(items) != 1 or items[0]["id"] != expected:
         raise ValueError("The authorized YouTube channel is not the expected channel. No upload made.")
-    return items[0]["snippet"]["title"]
+    return items[0]
+
+
+def verify_channel(api, expected):
+    return channel_info(api, expected)["snippet"]["title"]
 
 
 def authorize(args):
@@ -86,14 +91,21 @@ def upload_private(api, expected, path):
     print(f"Correct channel and private visibility verified. YouTube upload status: {state}.")
 
 
-def pilot(args):
-    path = media_path(args.date, args.hour)
+def channel_credentials():
+    if not os.environ.get("YOUTUBE_PILOT_OAUTH"):
+        raise ValueError("GitHub Actions secret YOUTUBE_PILOT_OAUTH is missing.")
     config = json.loads(os.environ.get("YOUTUBE_PILOT_OAUTH", "{}"))
     credentials = Credentials(token=None, token_uri=TOKEN_URI, refresh_token=config["refresh_token"],
                               client_id=config["client_id"], client_secret=config["client_secret"], scopes=SCOPES)
     credentials.refresh(Request())
+    return credentials, config["channel_id"]
+
+
+def pilot(args):
+    path = media_path(args.date, args.hour)
+    credentials, channel_id = channel_credentials()
     with build("youtube", "v3", credentials=credentials, cache_discovery=False) as api:
-        upload_private(api, config["channel_id"], path)
+        upload_private(api, channel_id, path)
 
 
 def main():
@@ -101,7 +113,7 @@ def main():
     sub = parser.add_subparsers(dest="mode", required=True)
     auth = sub.add_parser("authorize")
     auth.add_argument("--client-json", type=Path, required=True)
-    auth.add_argument("--channel-id", required=True)
+    auth.add_argument("--channel-id", default=EXPECTED_CHANNEL)
     auth.add_argument("--output", type=Path, required=True)
     test = sub.add_parser("private-test")
     test.add_argument("--date", required=True)

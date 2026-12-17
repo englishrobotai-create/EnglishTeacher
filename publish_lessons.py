@@ -17,11 +17,12 @@ PUBLISH_HOURS = (17, 19)
 WEBCAM_HOUR = 16
 PROFILE_COVER_SERVICES = {"instagram", "tiktok"}
 EVENING_SCHEDULE_START = date(2026, 12, 6)
+FACEBOOK_START = date(2026, 12, 18)
 NEW_SCHEDULE_START = date(2026, 12, 5)
 CHANNELS = {
     "instagram": "6b0d77f68541f09ecbf5e9a5",
     "tiktok": "6b0d780e8541f09ecbf5eab8",
-    "youtube": "6b0d78348541f09ecbf5ec52",
+    "facebook": "6b24341fb77058c04000a672",
 }
 POST_FIELDS = "id text dueAt status schedulingType assets { source }"
 MUTATION = """
@@ -35,7 +36,7 @@ mutation CreateLesson($input: CreatePostInput!) {
 MOVE_POST = """
 mutation MoveEnglishLesson($input: EditPostInput!) {
   editPost(input: $input) {
-    ... on PostActionSuccess { post { %s channelId metadata { ... on YoutubePostMetadata { title } } } }
+    ... on PostActionSuccess { post { %s channelId } }
     ... on MutationError { message }
   }
 }
@@ -97,7 +98,7 @@ def buffer(query, variables=None):
     raise RuntimeError("Buffer erişilemedi.")
 
 
-def verified_channels(*, log_profiles=False):
+def verified_channels(*, log_profiles=False, partial=False):
     accounts = buffer("{ account { organizations { id } } }")["account"]["organizations"]
     found = {}
     for account in accounts:
@@ -113,14 +114,17 @@ def verified_channels(*, log_profiles=False):
             if service not in CHANNELS or channel["id"] != CHANNELS[service]:
                 continue
             blocked = any(channel[key] for key in ("isDisconnected", "isLocked", "isQueuePaused"))
-            if blocked or (service == "instagram" and channel["type"] == "profile"):
+            if (blocked or (service == "instagram" and channel["type"] == "profile")
+                    or (service == "facebook" and channel["type"] != "page")):
+                if partial:
+                    continue
                 raise RuntimeError(f"{service} otomatik yayına hazır değil.")
             found[service] = organization
             if log_profiles and channel.get("externalLink"):
                 link = urlsplit(channel["externalLink"])._replace(query="", fragment="").geturl()
                 print(f"Buffer kanalı {service}: {link}")
     missing = CHANNELS.keys() - found.keys()
-    if missing:
+    if missing and not partial:
         raise RuntimeError("Buffer hesabında doğrulanamayan kanallar: " + ", ".join(sorted(missing)))
     return found
 
@@ -156,8 +160,10 @@ def load_lesson(day, hour):
     if len({entry["english"].strip().casefold() for entry in entries}) != count:
         raise RuntimeError(f"{field}: tekrarlanan İngilizce içerik.")
     captions = raw.get("captions", {})
+    if "facebook" not in captions:
+        captions["facebook"] = captions.get("instagram")
     if any(not isinstance(captions.get(service), str) or not captions[service].strip()
-           for service in CHANNELS):
+           for service in (*CHANNELS, "youtube")):
         raise RuntimeError("Her kanal için bir açıklama gerekli.")
     title = raw.get("youtube_title", "")
     if not isinstance(title, str) or not 1 <= len(title.strip()) <= 100:
@@ -343,8 +349,7 @@ def move_pending_post(post, service, due, lesson, video):
     if not moved:
         raise RuntimeError("Buffer saat değişikliğini kabul etmedi: " + result.get("message", "Bilinmeyen neden."))
     if (moved["id"] != post["id"] or moved["channelId"] != CHANNELS[service]
-            or lesson_source(moved) != source
-            or (service == "youtube" and (moved.get("metadata") or {}).get("title") != lesson["youtube_title"])):
+            or lesson_source(moved) != source):
         raise RuntimeError("Taşınan Buffer kaydının kanal, kimlik, medya veya başlık bilgisi eşleşmiyor.")
     return check_post(moved, due, caption, False)
 
@@ -402,11 +407,8 @@ def plan(day, hour, lesson, video, organizations, mode):
                 }
                 if service == "instagram":
                     payload["metadata"] = {"instagram": {"type": "reel", "shouldShareToFeed": True}}
-                elif service == "youtube":
-                    payload["metadata"] = {"youtube": {
-                        "title": lesson["youtube_title"], "categoryId": "27",
-                        "type": "short", "madeForKids": False,
-                    }}
+                elif service == "facebook":
+                    payload["metadata"] = {"facebook": {"type": "reel"}}
                 result = buffer(MUTATION, {"input": payload})["createPost"]
                 if "post" not in result:
                     raise RuntimeError("Buffer gönderiyi kabul etmedi: " + result.get("message", "Bilinmeyen neden."))
@@ -449,8 +451,18 @@ def main():
     if args.hour and args.hour not in day_hours:
         parser.error("Seçilen saat bu tarihin yayın planında yok.")
     hours = (args.hour,) if args.hour else day_hours
-    organizations = verified_channels(log_profiles=args.mode in {"cover", "status"}) if args.mode != "validate" else {}
+    organizations = verified_channels(log_profiles=args.mode in {"cover", "status"}, partial=True) if args.mode != "validate" else {}
+    if day < FACEBOOK_START:
+        organizations.pop("facebook", None)
+        if args.mode == "publish":
+            raise RuntimeError("Geçişten önceki gün için yeni gönderi oluşturulamaz.")
+    expected = set(CHANNELS) if day >= FACEBOOK_START else {"instagram", "tiktok"}
+    if args.mode == "cover":
+        expected = PROFILE_COVER_SERVICES
     errors = []
+    if args.mode != "validate":
+        for service in sorted(expected - organizations.keys()):
+            errors.append(f"{service}: Buffer bağlantısı doğrulanamadı.")
     lessons = {}
     for hour in hours:
         try:
