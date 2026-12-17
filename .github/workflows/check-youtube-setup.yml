@@ -1,0 +1,43 @@
+name: Check Windows YouTube setup
+on:
+  push:
+    branches: [main]
+    paths: ['tools/connect_youtube.ps1', '.github/workflows/check-youtube-setup.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Windows PowerShell discovery and the GitHub CLI download
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $file = (Resolve-Path 'tools/connect_youtube.ps1').Path
+          $tokens = $null
+          $errors = $null
+          $ast = [Management.Automation.Language.Parser]::ParseFile($file, [ref]$tokens, [ref]$errors)
+          if ($errors.Count) { throw ($errors -join [Environment]::NewLine) }
+          $functions = $ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }, $false)
+          foreach ($fn in $functions) { . ([ScriptBlock]::Create($fn.Extent.Text)) }
+          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP 'test-profile'
+          $downloads = Join-Path $env:USERPROFILE 'Downloads'
+          $null = New-Item -Type Directory -Path $downloads -Force
+          $good = Join-Path $downloads 'client_secret_example.json'
+          $client = @{installed=@{project_id='englishrobotai-shorts'; client_id='fixture.apps.googleusercontent.com'; client_secret='dummy'; token_uri='https://oauth2.googleapis.com/token'; auth_uri='https://accounts.google.com/o/oauth2/auth'}}
+          $client | ConvertTo-Json | Set-Content -LiteralPath $good
+          $client.installed.project_id = 'different-project'
+          $bad = Join-Path $downloads 'client_secret_other.json'
+          $client | ConvertTo-Json | Set-Content -LiteralPath $bad
+          if ((Read-EnglishClient $bad) -or (Find-EnglishClient) -ne $good) { throw 'Wrong project selection' }
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $gh = Get-SetupGh $env:RUNNER_TEMP
+          & $gh --version
+          if ($LASTEXITCODE) { throw 'Portable GitHub CLI failed to start' }
