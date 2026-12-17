@@ -68,7 +68,27 @@ def media_path(day, hour):
 
 
 def upload_private(api, expected, path):
-    verify_channel(api, expected)
+    channel = channel_info(api, expected)
+    playlist = channel["contentDetails"]["relatedPlaylists"]["uploads"]
+    cursor = None
+    while True:
+        page = api.playlistItems().list(part="snippet,contentDetails", playlistId=playlist,
+                                       maxResults=50, pageToken=cursor).execute(num_retries=2)
+        for item in page.get("items", []):
+            if item["snippet"]["title"] != "EnglishRobotAI | Private connection test":
+                continue
+            existing = api.videos().list(part="snippet,status", id=item["contentDetails"]["videoId"]).execute().get("items", [])
+            if len(existing) != 1:
+                raise ValueError("Previous test found but could not be verified. Check Studio.")
+            video = existing[0]
+            if (video["snippet"]["channelId"] != expected or video["status"]["privacyStatus"] != "private"
+                    or video["status"].get("uploadStatus") not in ("uploaded", "processed")):
+                raise ValueError("Previous test found with unexpected visibility or processing status. Check Studio.")
+            print(f"Existing private test verified: {video['id']}")
+            return
+        cursor = page.get("nextPageToken")
+        if not cursor:
+            break
     body = {
         "snippet": {"title": "EnglishRobotAI | Private connection test", "categoryId": "27",
                     "description": "Private upload test. Not part of the scheduled lessons."},

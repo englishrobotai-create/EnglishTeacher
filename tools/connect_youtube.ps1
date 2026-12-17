@@ -15,11 +15,10 @@ $privateDir = Join-Path $env:LOCALAPPDATA ('EnglishTeacherOAuth-' + [guid]::NewG
 $null = New-Item -ItemType Directory -Path $privateDir
 $config = Join-Path $privateDir 'youtube-oauth.json'
 try {
-    $pilot = Join-Path $PSScriptRoot '..\youtube_pilot.py'
-    if (-not (Test-Path -LiteralPath $pilot)) {
-        $pilot = Join-Path $privateDir 'youtube_pilot.py'
-        Invoke-WebRequest "https://raw.githubusercontent.com/$repo/main/youtube_pilot.py" -OutFile $pilot
-    }
+    $codeDir = Join-Path $privateDir 'project'
+    $null = New-Item -ItemType Directory -Path $codeDir
+    $pilot = Join-Path $codeDir 'youtube_pilot.py'
+    Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/$repo/main/youtube_pilot.py" -OutFile $pilot
     py -3 -m venv (Join-Path $privateDir 'venv')
     if ($LASTEXITCODE) { throw 'Python 3 is required. Install Python 3 and retry.' }
     $pythonExe = Join-Path $privateDir 'venv\Scripts\python.exe'
@@ -27,6 +26,18 @@ try {
     if ($LASTEXITCODE) { throw 'Python dependencies could not be installed.' }
     & $pythonExe $pilot authorize --client-json $ClientJson --output $config
     if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $config)) { throw 'The English Teacher channel was not authorized.' }
+    $lessonDir = Join-Path $codeDir 'lessons'
+    $null = New-Item -ItemType Directory -Path $lessonDir
+    $sample = 'lessons/2026-12-17-19.mp4'
+    $revision = '1311f9991e665b40ffbd8c98b108a9c45a7a79f2'
+    Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/$repo/$revision/$sample" -OutFile (Join-Path $codeDir $sample)
+    $env:YOUTUBE_PILOT_OAUTH = Get-Content -Raw -LiteralPath $config
+    try {
+        & $pythonExe $pilot private-test --date 2026-12-17 --hour 19
+        if ($LASTEXITCODE) { throw 'Private YouTube upload not verified. Inspect Studio before retrying.' }
+    } finally {
+        Remove-Item Env:YOUTUBE_PILOT_OAUTH -ErrorAction SilentlyContinue
+    }
     $stored = $false
     if (Get-Command gh -ErrorAction SilentlyContinue) {
         Get-Content -Raw -LiteralPath $config | gh secret set YOUTUBE_PILOT_OAUTH --repo $repo
