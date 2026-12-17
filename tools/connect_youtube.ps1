@@ -22,8 +22,16 @@ try {
     py -3 -m venv (Join-Path $privateDir 'venv')
     if ($LASTEXITCODE) { throw 'Python 3 is required. Install Python 3 and retry.' }
     $pythonExe = Join-Path $privateDir 'venv\Scripts\python.exe'
-    & $pythonExe -m pip install --quiet 'google-api-python-client>=2,<3' 'google-auth-oauthlib>=1,<2'
-    if ($LASTEXITCODE) { throw 'Python dependencies could not be installed.' }
+    $previousPipConfig = $env:PIP_CONFIG_FILE
+    try {
+        # Windows' null device disables even system and venv pip.ini files.
+        $env:PIP_CONFIG_FILE = 'nul'
+        Write-Host 'Installing YouTube packages from https://pypi.org ...'
+        & $pythonExe -m pip --isolated --disable-pip-version-check install --index-url 'https://pypi.org/simple' 'google-api-python-client>=2,<3' 'google-auth-oauthlib>=1,<2'
+        if ($LASTEXITCODE) { throw 'The YouTube packages could not be installed from PyPI.' }
+    } finally {
+        $env:PIP_CONFIG_FILE = $previousPipConfig
+    }
     & $pythonExe $pilot authorize --client-json $ClientJson --output $config
     if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $config)) { throw 'The English Teacher channel was not authorized.' }
     $lessonDir = Join-Path $codeDir 'lessons'
