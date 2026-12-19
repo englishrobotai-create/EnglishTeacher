@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta, timezone
 import hashlib
 import os
 import sys
+import time
 
 from google.auth.exceptions import GoogleAuthError
 from googleapiclient.discovery import build
@@ -60,6 +61,33 @@ def check_video(video, channel, lesson, digest, day, hour, require_public):
     return "planlandı"
 
 
+def confirm_upload(api, video_id, channel, lesson, digest, day, hour):
+    # YouTube can return the ID before the new video's metadata is readable.
+    # Retry only the read for that ID, never the insert.
+    reason = "YouTube video bilgileri henüz tamamlanmadı."
+    for delay in (0, 5, 15, 30, 60):
+        if delay:
+            time.sleep(delay)
+        result = api.videos().list(part="snippet,status", id=video_id).execute(num_retries=2)
+        items = result.get("items", [])
+        if not items:
+            continue
+        if len(items) != 1 or items[0].get("id") != video_id:
+            raise ValueError("YouTube beklenen video kimliğini döndürmedi.")
+        video = items[0]
+        if video.get("status", {}).get("uploadStatus") in {"failed", "rejected", "deleted"}:
+            raise ValueError("YouTube videoyu işleyemedi, reddetti veya kaldırdı.")
+        try:
+            state = check_video(video, channel, lesson, digest, day, hour, require_public=False)
+        except KeyError:
+            continue
+        except ValueError as error:
+            reason = str(error)
+            continue
+        return video, state
+    raise ValueError(f"{reason} Mevcut yüklemeyi YouTube Studio'da kontrol edin.")
+
+
 def output(name, value):
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
@@ -91,11 +119,9 @@ def process(api, channel, day, hour, mode):
             media_body=MediaFileUpload(str(path), mimetype="video/mp4", resumable=True),
         ).execute(num_retries=0)
         print("YouTube yükleme kimliği:", result["id"], flush=True)
-        items = api.videos().list(part="snippet,status", id=result["id"]).execute(num_retries=2)["items"]
-        if len(items) != 1:
-            raise ValueError("Yükleme sonucu henüz doğrulanamadı. YouTube Studio'yu kontrol edin.")
-        video = items[0]
-    state = check_video(video, channel, lesson, digest, day, hour, mode == "verify")
+        video, state = confirm_upload(api, result["id"], channel, lesson, digest, day, hour)
+    else:
+        state = check_video(video, channel, lesson, digest, day, hour, mode == "verify")
     print(f"YouTube {day} {hour}.00 {state}: https://www.youtube.com/shorts/{video['id']}", flush=True)
     return parse_due(video["snippet"]["publishedAt"]) if state == "yayımlandı" else None
 
