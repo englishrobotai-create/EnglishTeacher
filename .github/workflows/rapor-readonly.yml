@@ -1,0 +1,181 @@
+name: Rapor - read-only publication audit
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/rapor-readonly.yml']
+  schedule:
+    - cron: '10 10 * * *'
+    - cron: '10 13 * * *'
+    - cron: '10 16 * * *'
+    - cron: '20 20 * * *'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: Istanbul report date (YYYY-MM-DD); blank is today
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: rapor-readonly
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install requests google-api-python-client google-auth-oauthlib
+      - name: Read publication receipts only
+        env:
+          REPORT_DATE: ${{ inputs.date }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          YOUTUBE_PILOT_OAUTH: ${{ secrets.YOUTUBE_PILOT_OAUTH }}
+        run: |
+          python - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          from datetime import date, datetime, timezone
+          from zoneinfo import ZoneInfo
+          from urllib.parse import urlsplit, parse_qs
+          Z = ZoneInfo("Europe/Istanbul")
+          now = datetime.now(Z)
+          day = date.fromisoformat(os.environ.get("REPORT_DATE") or now.date().isoformat())
+          rows = []
+          def stamp(value):
+              if not value:
+                  return None
+              return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(Z)
+          def target(hour):
+              return datetime(day.year, day.month, day.day, hour, tzinfo=Z)
+          def read(path):
+              p = Path(path)
+              return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+          def public_url(value):
+              if not value:
+                  return None
+              p = urlsplit(value)
+              domain = p.hostname or ""
+              allowed = ("instagram.com", "tiktok.com", "facebook.com", "fb.watch", "youtube.com", "youtu.be")
+              if p.scheme != "https" or not any(domain == d or domain.endswith("." + d) for d in allowed):
+                  return None
+              suffix = ""
+              if domain.endswith("youtube.com") and p.path == "/watch":
+                  v = parse_qs(p.query).get("v", [""])[0]
+                  if re.fullmatch(r"[A-Za-z0-9_-]{11}", v):
+                      suffix = "?v=" + v
+              return "https://" + domain + p.path + suffix
+          def add(title, fmt, production, service, due, status, source, record=None, reason=None):
+              r = record or {}
+              row = {"date": str(day), "content": title, "format": fmt, "production": production,
+                     "platform": service, "planned_at": due.isoformat(), "status": status,
+                     "actual_at": stamp(r.get("sentAt")).isoformat() if r.get("sentAt") else None,
+                     "provider_status": r.get("status"), "post_id": r.get("id"), "url": public_url(r.get("externalLink")),
+                     "source": source, "reason": reason, "observed_at": now.isoformat()}
+              rows.append(row)
+              print("RAPOR_ROW " + json.dumps(row, ensure_ascii=False), flush=True)
+          def buffer_audit(title, fmt, prod, service, due, caption, posts, source="Buffer"):
+              args = (title, fmt, prod, service, due)
+              if posts is None:
+                  return add(*args, "unavailable", source, reason="API_or_channel_unavailable")
+              if not caption:
+                  return add(*args, "unavailable", source, reason="content_manifest_missing")
+              exact = []
+              for r in posts:
+                  if r.get("text") != caption or r.get("status") == "draft":
+                      continue
+                  when = stamp(r.get("dueAt"))
+                  if when and when.date() == day:
+                      exact.append(r)
+              same = [r for r in exact if stamp(r.get("dueAt")) == due]
+              if len(same) > 1 or (len(exact) > 1 and same):
+                  return add(*args, "ambiguous", source, reason="multiple_matching_posts")
+              if not same:
+                  if len(exact) == 1:
+                      return add(*args, "time_mismatch", source, exact[0], "different_due_time")
+                  return add(*args, "missing", source, reason="no_matching_post")
+              r = same[0]
+              st = r.get("status")
+              if st == "sent":
+                  state = "published"
+              elif st in ("error", "failed"):
+                  state = "failed"
+              elif st == "scheduled" and now < due:
+                  state = "scheduled"
+              elif st in ("scheduled", "sending", "pending"):
+                  state = "not_confirmed" if now >= due else "pending"
+              else:
+                  state = "not_confirmed"
+              return add(*args, state, source, r, "provider_reported_error" if st in ("error", "failed") or r.get("error") else None)
+          import publish_lessons as p
+          import youtube_lessons as yt
+          import hashlib
+          p.POSTS = p.POSTS.replace("assets { source }", "channelId sentAt externalLink error { message } assets { source }")
+          try:
+              orgs = p.verified_channels(partial=True)
+          except Exception:
+              orgs = {}
+          buffer_rows = {}
+          for service, org in orgs.items():
+              try:
+                  buffer_rows[service] = list(p.day_posts(service, org, day))
+              except Exception:
+                  buffer_rows[service] = None
+          try:
+              credentials, expected = yt.channel_credentials()
+              api = yt.build("youtube", "v3", credentials=credentials, cache_discovery=False)
+              channel = yt.channel_info(api, expected)
+          except Exception:
+              api = None
+          for slot in (17, 16, 19):
+              folder = "webcam-lessons" if slot == 16 else "lessons"
+              path = Path(folder) / f"{day}-{slot}.json"
+              try:
+                  lesson = read(path)
+              except Exception:
+                  lesson = {}
+              due = p.due_at(day, slot).astimezone(Z)
+              title = lesson.get("phrase") or lesson.get("youtube_title") or ("5 kelime" if slot == 17 else "Günün Kelimesi" if slot == 16 else "Konuşma kalıpları")
+              prod = "local" if slot == 16 else "cloud"
+              for service in p.CHANNELS:
+                  captions = lesson.get("captions") or {}
+                  caption = captions.get(service) or (captions.get("instagram") if service == "facebook" else None)
+                  buffer_audit(title, "video", prod, service, due, caption, buffer_rows.get(service))
+              if slot == 17:
+                  continue
+              args = (title, "video", prod, "youtube", due)
+              try:
+                  if not api or not lesson or not path.with_suffix(".mp4").is_file():
+                      add(*args, "unavailable", "YouTube API", reason="API_or_content_unavailable")
+                      continue
+                  digest = "sha256-" + hashlib.sha256(path.with_suffix(".mp4").read_bytes()).hexdigest()
+                  video = yt.find_lesson(api, channel, day, slot, lesson["youtube_title"])
+                  if not video:
+                      add(*args, "missing", "YouTube API", reason="no_matching_video")
+                      continue
+                  status = video["status"]
+                  state = yt.check_video(video, channel, lesson, digest, day, slot, require_public=False)
+                  published = state == "yayımlandı"
+                  r = {"id": video["id"], "sentAt": video["snippet"]["publishedAt"] if published else None,
+                       "status": status["privacyStatus"], "externalLink": "https://www.youtube.com/shorts/" + video["id"]}
+                  add(*args, "published" if published else "scheduled" if now < due else "not_confirmed", "YouTube API", r)
+              except Exception:
+                  add(*args, "unavailable", "YouTube API", reason="video_or_account_verification_failed")
+          if api:
+              api.close()
+          report = {"schema": 1, "repository": os.environ.get("GITHUB_REPOSITORY"), "run_id": os.environ.get("GITHUB_RUN_ID"),
+                    "date": str(day), "observed_at": now.isoformat(), "rows": rows,
+                    "production_note": "Production location is the configured workflow, not physical execution attestation."}
+          Path("rapor.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+          print("RAPOR_META " + json.dumps({k: v for k, v in report.items() if k != "rows"}, ensure_ascii=False), flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rapor-json
+          path: rapor.json
+          retention-days: 30
