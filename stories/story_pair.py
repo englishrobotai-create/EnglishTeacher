@@ -86,7 +86,7 @@ def run():
         if due<=datetime.now(ZONE)+timedelta(minutes=5):
             raise ValueError('Missed scheduling window')
         data=dict(channelId=app.CHANNELS['instagram'],text='',assets=[{'image':{'url':urls[slot]}}],
-                  schedulingType='automatic',mode='customScheduled',dueAt=due.isoformat(),metadata={'instagram':{'type':'story'}})
+                  schedulingType='automatic',mode='customScheduled',dueAt=due.isoformat(),metadata={'instagram':{'type':'story','shouldShareToFeed':False}})
         result=app.buffer(app.MUTATION,{'input':data})['createPost']
         if not result.get('post'):raise RuntimeError(f"{slot} not scheduled: "+str(result.get('message','unknown')))
         p=result['post']
@@ -95,3 +95,4 @@ def run():
         print(day,slot,'Instagram Story scheduled',p['id'])
     if todo and select_slot(day,datetime.now(ZONE),records()):raise ValueError('Could not confirm the Story')
 if __name__=='__main__':run()
+
