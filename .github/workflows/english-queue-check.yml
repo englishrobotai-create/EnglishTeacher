@@ -31,7 +31,7 @@ jobs:
           import publish_lessons as lessons
           from publish_lessons import ISTANBUL, day_posts, verified_channels
           today = datetime.now(ISTANBUL).date()
-          lessons.POSTS = lessons.POSTS.replace("assets { source }", "channelId sentAt error { message } assets { source } metadata { ... on FacebookPostMetadata { type } }")
+          lessons.POSTS = lessons.POSTS.replace("assets { source }", "channelId sentAt error { message } assets { source } metadata { ... on FacebookPostMetadata { type } ... on InstagramPostMetadata { igType: type } }")
           hashes = {}
           errors = []
           for service, org in verified_channels(log_profiles=True).items():
@@ -39,16 +39,27 @@ jobs:
                   if service == "facebook" and day < lessons.FACEBOOK_START:
                       continue
                   posts = list(day_posts(service, org, day))
+                  if service == 'instagram':
+                      # Story slots have their own delivery check and no caption.
+                      posts = [p for p in posts if (p.get('metadata') or {}).get('igType') != 'story']
                   print(day, service, len(posts), 'records')
                   hours = lessons.PUBLISH_HOURS if day >= lessons.EVENING_SCHEDULE_START else ((15, 17, 19) if day >= lessons.NEW_SCHEDULE_START else (19, 20))
                   webcam = Path('webcam-lessons') / f'{day}-{lessons.WEBCAM_HOUR:02}'
                   if webcam.with_suffix('.json').is_file():
                       hours = (*hours, lessons.WEBCAM_HOUR)
+                  quiz = Path('quiz-lessons') / f'{day}-20'
+                  if day >= lessons.QUIZ_START and quiz.with_suffix('.json').is_file():
+                      hours = (*hours, 20)
+                  elif str(day) == '2026-12-27':
+                      # One-off test already confirmed separately at 21:00.
+                      posts = [p for p in posts if not (lessons.parse_due(p['dueAt']).astimezone(ISTANBUL).strftime('%H:%M') == '21:00' and p['text'] == json.loads(quiz.with_suffix('.json').read_text())['captions'][service])]
                   expected = {}
                   for hour in hours:
                       base = webcam if hour == lessons.WEBCAM_HOUR else Path('lessons') / f'{day}-{hour:02}'
                       if day < lessons.NEW_SCHEDULE_START and hour == 19 and not base.with_suffix('.json').exists():
                           base = Path('lessons') / str(day)
+                      if hour == 20 and day >= lessons.QUIZ_START:
+                          base = quiz
                       if base.with_suffix('.json').is_file():
                           expected[lessons.slot_time(day, hour)] = (base, json.loads(base.with_suffix('.json').read_text()))
                   ready = day < today or Path('lessons/ready.txt').read_text().strip() == str(day)

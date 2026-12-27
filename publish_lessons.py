@@ -374,7 +374,7 @@ def plan(day, hour, lesson, video, organizations, mode):
                 raise RuntimeError("Aynı saat için birden fazla Buffer gönderisi var.")
             elsewhere = [
                 post for post in day_records if parse_due(post["dueAt"]) != due and (
-                    post["text"].strip() == caption.strip()
+                    (post.get("text") or "").strip() == caption.strip()
                     or Path(unquote(urlsplit(lesson_source(post)).path)).name == video.name
                 )
             ]
