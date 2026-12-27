@@ -2,7 +2,7 @@ name: Daily English A or B at 10.00
 on:
   push:
     branches: [main]
-    paths: ['morning-ab/start.txt', 'morning-ab/voice-start.txt']
+    paths: ['morning-ab/start.txt']
   workflow_dispatch:
     inputs:
       mode:

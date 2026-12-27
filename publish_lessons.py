@@ -170,6 +170,16 @@ def load_ab_card(day):
             or not any(s.get("width") == 1080 and s.get("height") == 1920 and s["codec_name"] == "h264"
                        for s in info["streams"]) or not any(s["codec_name"] == "aac" for s in info["streams"])):
         raise ValueError("A/B kartı 10 saniye, 1080×1920 ve H.264/AAC olmalı.")
+    # A silent AAC track still has packets. Require sustained data during each
+    # letter AND its sentence, at the cue points used in the approved export.
+    packets = json.loads(subprocess.check_output([
+        "ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "packet=pts_time,size",
+        "-of", "json", str(video)], text=True)).get("packets", [])
+    active = [float(p["pts_time"]) for p in packets if int(p["size"]) >= 75]
+    for label, start in (("A", 2), ("B", 5)):
+        if (sum(start <= t < start + .43 for t in active) < 6
+                or sum(start + .8 <= t < start + 2.94 for t in active) < 18):
+            raise ValueError(f"{label} şıkkı için harf veya cümle sesi yetersiz.")
     return data, video
 
 
@@ -414,34 +424,6 @@ def ab_media_hash(source):
         raise RuntimeError("Buffer A/B video dosyası doğrulanamadı.") from None
 
 
-def confirm_ab_media(post, service, day, due, lesson, mode):
-    """A single migration of the two originally queued silent cards. All other slots are read-only."""
-    digest = ab_media_hash(lesson_source(post))
-    if digest != lesson["sha256"]:
-        original = {"facebook": "6b31941831208f43e1baa45f", "tiktok": "6b319418da623337d25454e2"}
-        if (day != AB_START or mode != "publish" or post["id"] != original[service]
-                or post["status"] not in {"buffer", "scheduled"}
-                or digest != "4c11b56a940deb3ac744255ad3e96bcde3db3c028fc0263df8278543ed565218"
-                or due <= datetime.now(timezone.utc) + timedelta(minutes=5)
-                or os.getenv("GITHUB_REPOSITORY") != "englishrobotai-create/EnglishTeacher"):
-            raise RuntimeError("A/B videosu uyuşmadı. Mevcut kayıt değiştirilmedi.")
-        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-        source = ("https://res.cloudinary.com/fkcmxviy/video/fetch/https://raw.githubusercontent.com/"
-                  f"englishrobotai-create/EnglishTeacher/{revision}/morning-ab/{day}-10.mp4")
-        if ab_media_hash(source) != lesson["sha256"]:
-            raise RuntimeError("Sesli dosya dağıtım adresi uyuşmadı.")
-        payload = {"id": post["id"], "assets": [{"video": {"url": source}}]}
-        result = buffer(MOVE_POST, {"input": payload})["editPost"]
-        updated = result.get("post")
-        if not updated:
-            raise RuntimeError("Buffer medya düzenlemesini kabul etmedi: " + result.get("message", ""))
-        if (updated["channelId"] != CHANNELS[service]
-                or check_post(updated, due, lesson["captions"][service], False) != post["id"]
-                or ab_media_hash(lesson_source(updated)) != lesson["sha256"]):
-            raise RuntimeError("Güncellenen A/B kaydı doğrulanamadı.")
-    print(f"{service} sesli A/B dosyası doğrulandı: {post['id']} {lesson['sha256'][:12]}")
-
-
 def plan(day, hour, lesson, video, organizations, mode):
     if hour == 10 and not set(organizations) <= AB_SERVICES:
         raise ValueError("A/B kartı yalnız Facebook ve TikTok Buffer kanallarına gönderilebilir.")
@@ -473,7 +455,9 @@ def plan(day, hour, lesson, video, organizations, mode):
             if records:
                 post_id = check_post(records[0], due, caption, mode == "verify")
                 if hour == 10:
-                    confirm_ab_media(records[0], service, day, due, lesson, mode)
+                    if ab_media_hash(lesson_source(records[0])) != lesson["sha256"]:
+                        raise RuntimeError("A/B videosu uyuşmadı. Mevcut kayıt değiştirilmedi.")
+                    print(f"{service} sesli A/B dosyası doğrulandı: {post_id} {lesson['sha256'][:12]}")
                 if mode == "cover":
                     post_id = set_pending_cover(records[0], service, due, caption, metadata)
                     print(f"{service} kapak karesi: {metadata['thumbnailOffset']} ms")
