@@ -136,8 +136,8 @@ def run():
     def records():
         return list(app.day_posts('instagram',org,day))
     posts=records()
-    if args.trial and os.getenv('GITHUB_EVENT_NAME')!='workflow_dispatch':
-        raise ValueError('Manual dispatch required')
+    if args.trial and os.getenv('GITHUB_EVENT_NAME') not in {'workflow_dispatch','push'}:
+        raise ValueError('Explicit operator action required')
     pilot=trial_plan(now,posts,args.trial,records,sha) if day==now.date() else None
     if pilot==[]:return
     if now.time()>=time(22):

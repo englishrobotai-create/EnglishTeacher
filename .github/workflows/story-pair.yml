@@ -2,7 +2,7 @@ name: Daily English Stories
 on:
   push:
     branches: [main]
-    paths: ['stories/start.txt']
+    paths: ['stories/start.txt', 'stories/poll-2026-12-28.txt']
   workflow_dispatch:
     inputs:
       operation:
@@ -39,10 +39,13 @@ jobs:
           set -eu
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             test "$(cat stories/start.txt)" = "$(TZ=Europe/Istanbul date +%F)"
+            if [ "$(cat stories/start.txt)" = 2026-12-28 ]; then
+              OPERATION="$(cat stories/poll-2026-12-28.txt)"
+            fi
           fi
           case "$OPERATION" in
             poll-check|poll-reserve|poll-sent)
-              test "$GITHUB_EVENT_NAME" = workflow_dispatch
+              test "$GITHUB_EVENT_NAME" != schedule
               PYTHONPATH=. python stories/story_pair.py --schedule --trial "$OPERATION" ;;
             schedule|"") PYTHONPATH=. python stories/story_pair.py --schedule ;;
             *) exit 1 ;;
