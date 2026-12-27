@@ -152,14 +152,20 @@ def load_ab_card(day):
             or set(captions) != AB_SERVICES | {"youtube"}
             or hashlib.sha256(video.read_bytes()).hexdigest() != data["sha256"]):
         raise ValueError("A/B dosyası, soru veya yanıt anahtarı eşleşmedi.")
+    if data.get("narration") != {"version": "en-AB-v1", "choices": choices}:
+        raise ValueError("İki şık için onaylı İngilizce seslendirme eksik.")
     for text in captions.values():
         if (not all(s in text for s in [*choices, data["translation"], data["explanation"], f"✅ Doğru cevap {key}."])
                 or text.count("✅ Doğru cevap ") != 1 or text.index(choices[1]) > text.index("✅ Doğru cevap ")
                 or any(s in text.lower() for s in ("oy ver", "tıkla", "21.30", "21:30", "dokun"))):
             raise ValueError("A/B gönderisinde soru ve açıklama eşleşmiyor.")
     info = json.loads(subprocess.check_output([
-        "ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_name,width,height",
+        "ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_name,width,height,channels,sample_rate,bit_rate,duration",
         "-of", "json", str(video)], text=True))
+    tracks = [x for x in info["streams"] if x["codec_name"] == "aac"]
+    if (len(tracks) != 1 or tracks[0].get("channels") != 2 or tracks[0].get("sample_rate") != "48000"
+            or int(tracks[0].get("bit_rate", 0)) < 20000 or float(tracks[0].get("duration", 0)) < 9.95):
+        raise ValueError("Sesli A/B kartı için uygun ses akışı bulunamadı.")
     if (abs(float(info["format"]["duration"]) - 10) > .05
             or not any(s.get("width") == 1080 and s.get("height") == 1920 and s["codec_name"] == "h264"
                        for s in info["streams"]) or not any(s["codec_name"] == "aac" for s in info["streams"])):
@@ -397,6 +403,45 @@ def move_pending_post(post, service, due, lesson, video):
     return check_post(moved, due, caption, False)
 
 
+def ab_media_hash(source):
+    if urlsplit(source).scheme != "https":
+        raise RuntimeError("A/B video adresi geçersiz.")
+    try:
+        with requests.get(source, timeout=(10, 45)) as response:
+            response.raise_for_status()
+            return hashlib.sha256(response.content).hexdigest()
+    except requests.RequestException:
+        raise RuntimeError("Buffer A/B video dosyası doğrulanamadı.") from None
+
+
+def confirm_ab_media(post, service, day, due, lesson, mode):
+    """A single migration of the two originally queued silent cards. All other slots are read-only."""
+    digest = ab_media_hash(lesson_source(post))
+    if digest != lesson["sha256"]:
+        original = {"facebook": "6b31941831208f43e1baa45f", "tiktok": "6b319418da623337d25454e2"}
+        if (day != AB_START or mode != "publish" or post["id"] != original[service]
+                or post["status"] not in {"buffer", "scheduled"}
+                or digest != "4c11b56a940deb3ac744255ad3e96bcde3db3c028fc0263df8278543ed565218"
+                or due <= datetime.now(timezone.utc) + timedelta(minutes=5)
+                or os.getenv("GITHUB_REPOSITORY") != "englishrobotai-create/EnglishTeacher"):
+            raise RuntimeError("A/B videosu uyuşmadı. Mevcut kayıt değiştirilmedi.")
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        source = ("https://res.cloudinary.com/fkcmxviy/video/fetch/https://raw.githubusercontent.com/"
+                  f"englishrobotai-create/EnglishTeacher/{revision}/morning-ab/{day}-10.mp4")
+        if ab_media_hash(source) != lesson["sha256"]:
+            raise RuntimeError("Sesli dosya dağıtım adresi uyuşmadı.")
+        payload = {"id": post["id"], "assets": [{"video": {"url": source}}]}
+        result = buffer(MOVE_POST, {"input": payload})["editPost"]
+        updated = result.get("post")
+        if not updated:
+            raise RuntimeError("Buffer medya düzenlemesini kabul etmedi: " + result.get("message", ""))
+        if (updated["channelId"] != CHANNELS[service]
+                or check_post(updated, due, lesson["captions"][service], False) != post["id"]
+                or ab_media_hash(lesson_source(updated)) != lesson["sha256"]):
+            raise RuntimeError("Güncellenen A/B kaydı doğrulanamadı.")
+    print(f"{service} sesli A/B dosyası doğrulandı: {post['id']} {lesson['sha256'][:12]}")
+
+
 def plan(day, hour, lesson, video, organizations, mode):
     if hour == 10 and not set(organizations) <= AB_SERVICES:
         raise ValueError("A/B kartı yalnız Facebook ve TikTok Buffer kanallarına gönderilebilir.")
@@ -427,6 +472,8 @@ def plan(day, hour, lesson, video, organizations, mode):
                 raise RuntimeError("Derse ait birden çok kayıt veya dolu hedef saat var.")
             if records:
                 post_id = check_post(records[0], due, caption, mode == "verify")
+                if hour == 10:
+                    confirm_ab_media(records[0], service, day, due, lesson, mode)
                 if mode == "cover":
                     post_id = set_pending_cover(records[0], service, due, caption, metadata)
                     print(f"{service} kapak karesi: {metadata['thumbnailOffset']} ms")

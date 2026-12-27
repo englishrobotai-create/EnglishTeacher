@@ -31,6 +31,12 @@ def find_lesson(api, channel, day, hour, title):
                 snippet = video["snippet"]
                 if snippet["channelId"] != channel["id"]:
                     continue
+                if day == date(2026, 12, 28) and hour == 10 and video["id"] == "BD_gKuV-6C0":
+                    old = "sha256-4c11b56a940deb3ac744255ad3e96bcde3db3c028fc0263df8278543ed565218"
+                    if (video["status"]["privacyStatus"] != "private" or video["status"].get("publishAt")
+                            or old not in snippet.get("tags", []) or marker not in snippet.get("tags", [])):
+                        raise ValueError("Eski sessiz videonun yayından kaldırıldığı doğrulanamadı.")
+                    continue
                 if marker in snippet.get("tags", []):
                     matches.append(video)
                 elif hour == 10 and any(

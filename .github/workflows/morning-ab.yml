@@ -2,7 +2,7 @@ name: Daily English A or B at 10.00
 on:
   push:
     branches: [main]
-    paths: ['morning-ab/start.txt']
+    paths: ['morning-ab/start.txt', 'morning-ab/voice-start.txt']
   workflow_dispatch:
     inputs:
       mode:
@@ -142,7 +142,7 @@ jobs:
           DAY: ${{ needs.validate.outputs.day }}
         run: |
           set -euo pipefail
-          key="youtube-upload-$DAY-$HOUR"
+          key="youtube-voiced-upload-$DAY-$HOUR"
           count=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$key" --jq '.total_count')
           if [[ "$count" != 0 ]]; then
             echo "::error::A previous attempt exists and the matching video is not visible. Check YouTube Studio before retrying."
@@ -153,7 +153,7 @@ jobs:
         if: steps.inspect.outputs.upload == 'yes'
         uses: actions/upload-artifact@v4
         with:
-          name: youtube-upload-${{ needs.validate.outputs.day }}-10
+          name: youtube-voiced-upload-${{ needs.validate.outputs.day }}-10
           path: ${{ runner.temp }}/youtube-slot.txt
           if-no-files-found: error
           retention-days: 7
