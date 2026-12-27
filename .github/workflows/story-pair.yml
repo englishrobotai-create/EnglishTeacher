@@ -7,7 +7,7 @@ on:
     inputs:
       operation:
         type: choice
-        options: [validate, schedule]
+        options: [validate, schedule, poll-check, poll-reserve, poll-sent]
         default: validate
   schedule:
     - cron: '17 5,15,19 * * *'
@@ -31,12 +31,19 @@ jobs:
       - name: Validate both cards
         run: PYTHONPATH=. python stories/story_pair.py
       - name: Schedule the current Story
-        if: github.event_name == 'schedule' || github.event_name == 'push' || inputs.operation == 'schedule'
+        if: github.event_name == 'schedule' || github.event_name == 'push' || inputs.operation != 'validate'
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          OPERATION: ${{ inputs.operation }}
         run: |
           set -eu
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             test "$(cat stories/start.txt)" = "$(TZ=Europe/Istanbul date +%F)"
           fi
-          PYTHONPATH=. python stories/story_pair.py --schedule
+          case "$OPERATION" in
+            poll-check|poll-reserve|poll-sent)
+              test "$GITHUB_EVENT_NAME" = workflow_dispatch
+              PYTHONPATH=. python stories/story_pair.py --schedule --trial "$OPERATION" ;;
+            schedule|"") PYTHONPATH=. python stories/story_pair.py --schedule ;;
+            *) exit 1 ;;
+          esac

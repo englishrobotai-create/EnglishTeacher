@@ -10,6 +10,75 @@ ROOT=Path(__file__).resolve().parent
 ZONE=app.ISTANBUL
 SLOTS=('1000','2130')
 REPO='englishrobotai-create/EnglishTeacher'
+TRIAL=date(2026,12,28)
+BACKUP='6b317e637b4f623d929c3fa7'
+TRIAL_ASSET='native-poll/2026-12-28-2130.jpg'
+
+def asset_url(sha,path):
+    url=f'https://raw.githubusercontent.com/{REPO}/{sha}/stories/{path}'
+    r=requests.get(url,timeout=(10,30))
+    if not r.ok or 'image/jpeg' not in r.headers.get('Content-Type','') or r.content!=(ROOT/path).read_bytes():
+        raise ValueError('Public Story image failed verification')
+    return url
+
+def trial_plan(now,posts,mode,records,sha):
+    # The pre-existing pair stays scheduled unless the Instagram draft is ready.
+    if now.date()!=TRIAL:
+        if mode:raise ValueError('Poll trial date mismatch')
+        return None
+    morning=datetime.combine(TRIAL,time(10),ZONE)
+    evening=datetime.combine(TRIAL,time(21,30),ZONE)
+    def match(items,due,suffix):
+        return [p for p in items if app.parse_due(p.get('dueAt'))==due or
+                any(suffix in (a.get('source') or '') for a in p.get('assets') or [])]
+    def source(p):
+        assets=p.get('assets') or []
+        return (assets[0].get('source') or '') if len(assets)==1 else ''
+    def valid(p,due):
+        return (p['status'] in {'scheduled','buffer'} and p.get('schedulingType')=='automatic'
+                and app.parse_due(p.get('dueAt'))==due and (p.get('metadata') or {}).get('type')=='story')
+    am_name=f'{TRIAL}-1000.jpg'
+    pm_name=f'{TRIAL}-2130.jpg'
+    am=match(posts,morning,am_name)
+    pm=match(posts,evening,pm_name)
+    if mode in ('poll-check','poll-reserve'):
+        if now>=morning or len(am)!=1 or pm or am[0]['id']!=BACKUP or not valid(am[0],morning):
+            raise ValueError('No unique scheduled backup. Do not publish manually.')
+        url=source(am[0])
+        if not (url.startswith(f'https://raw.githubusercontent.com/{REPO}/') and url.endswith('/stories/reply/'+am_name)):
+            raise ValueError('Unexpected original Story asset')
+        asset_url(sha,TRIAL_ASSET)
+        if mode=='poll-check':
+            print('POLL_CHECK_OK: original 10:00 Story scheduled, no evening duplicate, coffee answer ready')
+            return []
+        if not time(9,47)<=datetime.now(ZONE).time()<time(9,58) or datetime.now(ZONE).date()!=TRIAL:
+            raise ValueError('Outside poll reservation window')
+        result=app.buffer(app.MOVE_POST,{'input':{'id':BACKUP,'saveToDraft':True}})['editPost']
+        p=result.get('post') or {}
+        if (p.get('status')!='draft' or p.get('id')!=BACKUP or p.get('channelId')!=app.CHANNELS['instagram']
+            or match(records(),morning,am_name)):
+            raise ValueError('Backup not verified in drafts. Do not publish manually.')
+        print('POLL_RESERVED: original Story moved to drafts and 10:00 free')
+        return []
+    if mode=='poll-sent' and (am or not morning<=now<evening-timedelta(minutes=10)):
+        raise ValueError('Invalid time or competing morning post')
+    if pm and any('/stories/'+TRIAL_ASSET in source(p) for p in pm):
+        if (am or len(pm)!=1 or not source(pm[0]).endswith('/stories/'+TRIAL_ASSET)
+            or app.parse_due(pm[0].get('dueAt'))!=evening or pm[0]['schedulingType']!='automatic'
+            or (pm[0].get('metadata') or {}).get('type')!='story'
+            or pm[0]['status'] not in ({'sent'} if now.hour>=22 else {'scheduled','buffer','sending','sent'})):
+            raise ValueError('Review native poll answer')
+        print('POLL_ANSWER_OK',pm[0]['status'])
+        return []
+    if mode=='poll-sent':
+        # Manually dispatched only after the live Instagram poll is observed.
+        if pm:raise ValueError('Evening slot occupied')
+        return [('2130',evening,TRIAL_ASSET)]
+    if not am and now.time()>=time(9,47):
+        if now<morning:return []
+        raise ValueError('Await verified native poll and answer. No automatic fallback after reservation.')
+    return None
+
 def plan(day,now,posts):
     if day!=now.date():raise ValueError("Only today's pair may be scheduled")
     todo=[]
@@ -50,6 +119,7 @@ def select_slot(day,now,posts):
 def run():
     ap=argparse.ArgumentParser()
     ap.add_argument('--schedule',action='store_true')
+    ap.add_argument('--trial',choices=['poll-check','poll-reserve','poll-sent'])
     ap.add_argument('--date',type=date.fromisoformat)
     args=ap.parse_args()
     now=datetime.now(ZONE)
@@ -66,6 +136,10 @@ def run():
     def records():
         return list(app.day_posts('instagram',org,day))
     posts=records()
+    if args.trial and os.getenv('GITHUB_EVENT_NAME')!='workflow_dispatch':
+        raise ValueError('Manual dispatch required')
+    pilot=trial_plan(now,posts,args.trial,records,sha) if day==now.date() else None
+    if pilot==[]:return
     if now.time()>=time(22):
         plan(day,now,posts)
         for slot in SLOTS:
@@ -74,14 +148,10 @@ def run():
                 raise ValueError(f'{slot}: delivery not confirmed')
         print(day,'Both Instagram Stories sent')
         return
-    todo=select_slot(day,datetime.now(ZONE),posts)
+    todo=pilot if pilot is not None else select_slot(day,datetime.now(ZONE),posts)
     urls={}
     for slot,due,name in todo:
-        url=f'https://raw.githubusercontent.com/{REPO}/{sha}/stories/reply/{name}'
-        r=requests.get(url,timeout=(10,30))
-        if not r.ok or 'image/jpeg' not in r.headers.get('Content-Type','') or r.content!=(ROOT/'reply'/name).read_bytes():
-            raise ValueError('Public Story image failed verification')
-        urls[slot]=url
+        urls[slot]=asset_url(sha,name if pilot else 'reply/'+name)
     for slot,due,name in todo:
         if due<=datetime.now(ZONE)+timedelta(minutes=5):
             raise ValueError('Missed scheduling window')
@@ -93,6 +163,8 @@ def run():
         if app.parse_due(p['dueAt'])!=due or p['status'] not in {'scheduled','buffer'} or p['schedulingType']!='automatic':
             raise ValueError('Unexpected result. Inspect Buffer before retrying.')
         print(day,slot,'Instagram Story scheduled',p['id'])
-    if todo and select_slot(day,datetime.now(ZONE),records()):raise ValueError('Could not confirm the Story')
+    if todo:
+        follow=records()
+        check=trial_plan(datetime.now(ZONE),follow,None,records,sha) if pilot else select_slot(day,datetime.now(ZONE),follow)
+        if check!=[]:raise ValueError('Could not confirm the Story')
 if __name__=='__main__':run()
-
