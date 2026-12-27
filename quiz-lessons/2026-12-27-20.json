@@ -1,0 +1,75 @@
+{
+  "phrase": "take",
+  "translation": "Çekmek, ara vermek, algılamak",
+  "captions": {
+    "instagram": "“Bunu kişisel algılama” İngilizcede nasıl söylenir? 3 soruda kendini dene. #İngilizceTesti #Günlükİngilizce",
+    "tiktok": "Her soruya 6 saniye! 3’te kaç yaptın? #İngilizce #MiniTest",
+    "facebook": "Fotoğraf çekmek, ara vermek ve bir şeyi kişisel algılamak… Üçünü de aynı İngilizce fiille söyleyebilir misin?",
+    "youtube": "A2’den B2’ye üç kısa soru. Doğru çeviriyi seç ve telaffuzunu dinle. 3’te kaç yaptın? #İngilizceTesti #Shorts"
+  },
+  "youtube_title": "Take ile 3 soru | Sonuncuyu doğru bilecek misin? #Shorts",
+  "cover_offset_ms": 400,
+  "examples": [
+    {
+      "english": "Take a photo.",
+      "turkish": "Fotoğraf çek."
+    },
+    {
+      "english": "Let's take a break.",
+      "turkish": "Biraz ara verelim."
+    },
+    {
+      "english": "Don't take it personally.",
+      "turkish": "Bunu kişisel algılama."
+    }
+  ],
+  "questions": [
+    [
+      "A2",
+      "Kolay",
+      [
+        "Fotoğraf çek."
+      ],
+      [
+        "Take a photo.",
+        "Find a photo.",
+        "Send a photo."
+      ],
+      0,
+      "take a photo",
+      "fotoğraf çekmek"
+    ],
+    [
+      "B1",
+      "Orta",
+      [
+        "Biraz ara",
+        "verelim."
+      ],
+      [
+        "Let's take a trip.",
+        "Let's take a seat.",
+        "Let's take a break."
+      ],
+      2,
+      "take a break",
+      "ara vermek"
+    ],
+    [
+      "B2",
+      "Zor",
+      [
+        "Bunu kişisel",
+        "algılama."
+      ],
+      [
+        "Don't take it lightly.",
+        "Don't take it personally.",
+        "Don't take it seriously."
+      ],
+      1,
+      "take it personally",
+      "kişisel algılamak"
+    ]
+  ]
+}
