@@ -1,0 +1,26 @@
+{
+  "phrase": "miss",
+  "translation": "Özlemek, kaçırmak",
+  "cover_offset_ms": 400,
+  "examples": [
+    {
+      "english": "I missed you.",
+      "turkish": "Seni özledim."
+    },
+    {
+      "english": "I just missed my flight.",
+      "turkish": "Uçağımı kıl payı kaçırdım."
+    },
+    {
+      "english": "You missed the point.",
+      "turkish": "Asıl noktayı kaçırdın."
+    }
+  ],
+  "captions": {
+    "instagram": "Uçağı kaçırdın mı, yoksa son anda yetiştin mi? İkinci soruda tek kelime fark yaratıyor. 3’te kaç yaptın? #İngilizceTesti #Günlükİngilizce",
+    "tiktok": "3 soru, her soruya 6 saniye! Son sorunun cevabını bulabildin mi? #İngilizce #MiniTest",
+    "facebook": "Birini özlemekle uçağı kaçırmak arasında nasıl bir bağlantı var? Üç soruda kendini dene. Puanını yorumlara yaz.",
+    "youtube": "Her soruda Türkçe cümlenin İngilizcesini seç ve doğru cevabı dinle. 3’te kaç yaptın? #İngilizceTesti #Shorts"
+  },
+  "youtube_title": "3 soruda İngilizceni test et | A2’den B2’ye • 01"
+}

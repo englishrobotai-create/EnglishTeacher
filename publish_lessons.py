@@ -15,6 +15,7 @@ ISTANBUL = ZoneInfo("Europe/Istanbul")
 ROOT = Path(__file__).resolve().parent
 PUBLISH_HOURS = (17, 19)
 WEBCAM_HOUR = 16
+QUIZ_START = date(2026, 12, 28)
 PROFILE_COVER_SERVICES = {"instagram", "tiktok"}
 EVENING_SCHEDULE_START = date(2026, 12, 6)
 FACEBOOK_START = date(2026, 12, 18)
@@ -131,6 +132,9 @@ def verified_channels(*, log_profiles=False, partial=False):
 
 def load_lesson(day, hour):
     directory = ROOT / ("webcam-lessons" if hour == WEBCAM_HOUR else "lessons")
+    quiz = hour == 20 and day >= QUIZ_START
+    if quiz:
+        directory = ROOT / "quiz-lessons"
     path = directory / f"{day}-{hour}.json"
     if day < NEW_SCHEDULE_START and hour == 19 and not path.exists():
         path = directory / f"{day}.json"
@@ -144,8 +148,8 @@ def load_lesson(day, hour):
     vocabulary = hour == 17 and day >= NEW_SCHEDULE_START
     field, count = ("words", 5) if vocabulary else ("examples", 2)
     duration = 20 if vocabulary and day >= EVENING_SCHEDULE_START else 15
-    if hour == WEBCAM_HOUR:
-        count, duration = 4, 30
+    if hour == WEBCAM_HOUR or quiz:
+        count, duration = (3 if quiz else 4), 30
         offset = raw.get("cover_offset_ms")
         if offset is not None and (type(offset) is not int or not 0 <= offset < duration * 1000):
             raise RuntimeError(f"{path.name}: kapak karesi video süresi içinde olmalı.")
@@ -278,7 +282,7 @@ def lesson_source(post):
 
 
 def cover_metadata(hour, service, lesson):
-    if hour != WEBCAM_HOUR or service not in PROFILE_COVER_SERVICES:
+    if hour not in (WEBCAM_HOUR, 20) or service not in PROFILE_COVER_SERVICES:
         return {}
     offset = lesson.get("cover_offset_ms")
     return {} if offset is None else {"thumbnailOffset": offset}
@@ -374,6 +378,8 @@ def plan(day, hour, lesson, video, organizations, mode):
                     or Path(unquote(urlsplit(lesson_source(post)).path)).name == video.name
                 )
             ]
+            if hour == 20 and day >= QUIZ_START and elsewhere:
+                raise RuntimeError("Test başka bir saatte kayıtlı. Gönderi taşınmadı.")
             if len(elsewhere) > 1 or (elsewhere and records):
                 raise RuntimeError("Derse ait birden çok kayıt veya dolu hedef saat var.")
             if records:
@@ -448,6 +454,8 @@ def main():
     webcam_lesson = ROOT / "webcam-lessons" / f"{day}-{WEBCAM_HOUR}.json"
     if args.hour == WEBCAM_HOUR or (args.mode in {"verify", "status"} and webcam_lesson.is_file()):
         day_hours = (*day_hours, WEBCAM_HOUR)
+    if day >= QUIZ_START and args.hour == 20:
+        day_hours = (*day_hours, 20)
     if args.hour and args.hour not in day_hours:
         parser.error("Seçilen saat bu tarihin yayın planında yok.")
     hours = (args.hour,) if args.hour else day_hours
