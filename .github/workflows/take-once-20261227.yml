@@ -1,20 +1,16 @@
-name: Take quiz - one off 27 December
+name: Read only - Take quiz delivery
 on:
   push:
     branches: [main]
-    paths: ['quiz-lessons/2026-12-27-20.mp4']
+    paths: ['.github/workflows/take-once-20261227.yml']
 permissions:
   contents: read
-  actions: read
-
 jobs:
-  validate:
-    if: github.ref == 'refs/heads/main'
+  delivery:
     runs-on: ubuntu-24.04
-    outputs:
-      stamp: ${{ steps.slot.outputs.stamp }}
-      day: ${{ steps.slot.outputs.day }}
-      mode: ${{ steps.slot.outputs.mode }}
+    if: github.event.after != '' && github.run_attempt == 1
+    env:
+      BONUS_TIME: '1798394400'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,154 +26,14 @@ jobs:
           s=s.replace('def due_at(day, hour):','def due_at(day, hour):\n    assert day == date(2026, 12, 27) and hour == 20\n    return datetime.fromtimestamp(int(os.environ["BONUS_TIME"]), timezone.utc)')
           p.write_text(s,encoding='utf8')
           PY
-      - id: slot
+      - run: python -m pip install 'requests>=2.32,<3'
+      - name: Verify existing posts only
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
         run: |
-          set -euo pipefail
-          [[ "$GITHUB_RUN_ATTEMPT" == 1 ]]
-          [[ $(TZ=Europe/Istanbul date +%F) == 2026-12-27 ]]
-          day=2026-12-27
-          MODE=schedule
-          stamp=$(($(date +%s)/60*60+480))
-          [[ $(TZ=Europe/Istanbul date -d "@$stamp" +%F) == "$day" ]]
-          echo "stamp=$stamp" >> "$GITHUB_OUTPUT"
-          TZ=Europe/Istanbul date -d "@$stamp"
-          echo "day=$day" >> "$GITHUB_OUTPUT"
-          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
-          python -m pip install 'requests>=2.32,<3'
           if ! command -v ffprobe >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
-          python publish_lessons.py validate --date "$day" --hour 20
-  buffer:
-    needs: validate
-    env:
-      BONUS_TIME: ${{ needs.validate.outputs.stamp }}
-    if: needs.validate.outputs.mode != 'validate'
-    concurrency:
-      group: daily-english-quiz-buffer
-      cancel-in-progress: false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Use the single bonus slot in this runner only
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          p=Path('publish_lessons.py')
-          s=p.read_text(encoding='utf8')
-          assert 'QUIZ_START = date(2026, 12, 28)' in s
-          s=s.replace('QUIZ_START = date(2026, 12, 28)','QUIZ_START = date(2026, 12, 27)')
-          s=s.replace('def due_at(day, hour):','def due_at(day, hour):\n    assert day == date(2026, 12, 27) and hour == 20\n    return datetime.fromtimestamp(int(os.environ["BONUS_TIME"]), timezone.utc)')
-          p.write_text(s,encoding='utf8')
-          PY
-      - name: Install dependencies
-        run: |
-          if ! command -v ffprobe >/dev/null; then
-            echo 'ffmpeg-binaries==1.1.0 --hash=sha256:b8a6d67f5895a8a105e25746db3bb3a4d6b76629cde22814f9866fd9af76a399' > "$RUNNER_TEMP/ffprobe-requirement.txt"
-            python -m pip download --only-binary=:all: --no-deps --require-hashes -r "$RUNNER_TEMP/ffprobe-requirement.txt" -d "$RUNNER_TEMP"
-            mkdir -p "$RUNNER_TEMP/probe"
-            unzip -p "$RUNNER_TEMP"/ffmpeg_binaries-*.whl ffmpeg/binaries/ffprobe > "$RUNNER_TEMP/probe/ffprobe"
-            chmod +x "$RUNNER_TEMP/probe/ffprobe"
-            echo "$RUNNER_TEMP/probe" >> "$GITHUB_PATH"
-          fi
-          python -m pip install 'cloudinary>=1.44,<2' 'requests>=2.32,<3'
-      - name: Schedule or verify the three Buffer channels
-        env:
-          CLOUDINARY_URL: ${{ secrets.CLOUDINARY_URL }}
-          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
-          MODE: ${{ needs.validate.outputs.mode }}
-          DAY: ${{ needs.validate.outputs.day }}
-        run: |
-          if [[ "$MODE" == schedule ]]; then MODE=publish; fi
-          python publish_lessons.py "$MODE" --date "$DAY" --hour 20
-      - name: Read final Buffer links
-        env:
-          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
-        run: |
-          sleep $((BONUS_TIME-$(date +%s)+50))
-          python publish_lessons.py status --date 2026-12-27 --hour 20
-  youtube:
-    needs: validate
-    env:
-      BONUS_TIME: ${{ needs.validate.outputs.stamp }}
-      HOUR: "20"
-    if: needs.validate.outputs.mode != 'validate'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    concurrency:
-      group: youtube-english-teacher-20
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Use the single bonus slot in this runner only
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          p=Path('publish_lessons.py')
-          s=p.read_text(encoding='utf8')
-          assert 'QUIZ_START = date(2026, 12, 28)' in s
-          s=s.replace('QUIZ_START = date(2026, 12, 28)','QUIZ_START = date(2026, 12, 27)')
-          s=s.replace('def due_at(day, hour):','def due_at(day, hour):\n    assert day == date(2026, 12, 27) and hour == 20\n    return datetime.fromtimestamp(int(os.environ["BONUS_TIME"]), timezone.utc)')
-          p.write_text(s,encoding='utf8')
-          PY
-      - name: Check YouTube connection configuration
-        env:
-          HAS_OAUTH: ${{ secrets.YOUTUBE_PILOT_OAUTH != '' }}
-        run: |
-          if [[ "$HAS_OAUTH" != true ]]; then
-            echo "::error::GitHub Actions secret YOUTUBE_PILOT_OAUTH is missing. See YOUTUBE-PILOT.md."
-            exit 1
-          fi
-      - name: Install dependencies
-        run: |
-          python -m pip install 'google-api-python-client>=2,<3' 'google-auth-oauthlib>=1,<2' 'requests>=2.32,<3'
-          if ! command -v ffprobe >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends ffmpeg
-          fi
-      - name: Check the channel and existing lesson
-        id: inspect
-        env:
-          YOUTUBE_PILOT_OAUTH: ${{ secrets.YOUTUBE_PILOT_OAUTH }}
-          DAY: ${{ needs.validate.outputs.day }}
-          MODE: ${{ needs.validate.outputs.mode == 'schedule' && 'inspect' || 'verify' }}
-        run: python youtube_lessons.py "$MODE" --date "$DAY" --hour "$HOUR"
-      - name: Check for an earlier upload attempt
-        if: steps.inspect.outputs.upload == 'yes'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DAY: ${{ needs.validate.outputs.day }}
-        run: |
-          set -euo pipefail
-          key="youtube-upload-$DAY-$HOUR"
-          count=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$key" --jq '.total_count')
-          if [[ "$count" != 0 ]]; then
-            echo "::error::A previous attempt exists and the matching video is not visible. Check YouTube Studio before retrying."
-            exit 1
-          fi
-          printf '%s\n' "$key" > "$RUNNER_TEMP/youtube-slot.txt"
-      - name: Record the attempt before sending the video
-        if: steps.inspect.outputs.upload == 'yes'
-        uses: actions/upload-artifact@v4
-        with:
-          name: youtube-upload-${{ needs.validate.outputs.day }}-20
-          path: ${{ runner.temp }}/youtube-slot.txt
-          if-no-files-found: error
-          retention-days: 7
-      - name: Schedule and confirm the video on YouTube
-        if: steps.inspect.outputs.upload == 'yes'
-        env:
-          YOUTUBE_PILOT_OAUTH: ${{ secrets.YOUTUBE_PILOT_OAUTH }}
-          DAY: ${{ needs.validate.outputs.day }}
-          SLOT_RESERVED: ${{ needs.validate.outputs.day }}-20
-        run: python youtube_lessons.py upload --date "$DAY" --hour "$HOUR"
-
-      - name: Verify public Short
-        env:
-          YOUTUBE_PILOT_OAUTH: ${{ secrets.YOUTUBE_PILOT_OAUTH }}
-        run: |
-          sleep $((BONUS_TIME-$(date +%s)+35))
-          python youtube_lessons.py verify --date 2026-12-27 --hour 20
+          for i in 1 2 3; do
+            if python publish_lessons.py status --date 2026-12-27 --hour 20; then exit 0; fi
+            sleep 30
+          done
+          exit 1
