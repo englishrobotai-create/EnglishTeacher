@@ -53,6 +53,11 @@ jobs:
                   elif str(day) == '2026-12-27':
                       # One-off test already confirmed separately at 21:00.
                       posts = [p for p in posts if not (lessons.parse_due(p['dueAt']).astimezone(ISTANBUL).strftime('%H:%M') == '21:00' and p['text'] == json.loads(quiz.with_suffix('.json').read_text())['captions'][service])]
+                  morning = Path('morning-ab') / f'{day}-10'
+                  if service in lessons.AB_SERVICES and morning.with_suffix('.json').is_file():
+                      if (day < today or datetime.now(ISTANBUL).hour >= 10 or any(
+                          lessons.parse_due(p['dueAt']) == lessons.due_at(day,10) for p in posts)):
+                          hours = (*hours, 10)
                   expected = {}
                   for hour in hours:
                       base = webcam if hour == lessons.WEBCAM_HOUR else Path('lessons') / f'{day}-{hour:02}'
@@ -60,6 +65,8 @@ jobs:
                           base = Path('lessons') / str(day)
                       if hour == 20 and day >= lessons.QUIZ_START:
                           base = quiz
+                      if hour == 10:
+                          base = morning
                       if base.with_suffix('.json').is_file():
                           expected[lessons.slot_time(day, hour)] = (base, json.loads(base.with_suffix('.json').read_text()))
                   ready = day < today or Path('lessons/ready.txt').read_text().strip() == str(day)
@@ -70,7 +77,7 @@ jobs:
                       local = lessons.parse_due(post['dueAt']).astimezone(ISTANBUL)
                       sent = lessons.parse_due(post.get('sentAt'))
                       sent = sent.astimezone(ISTANBUL).isoformat() if sent else None
-                      by_caption = [slot for slot, (_, data) in expected.items() if data['captions'].get(service, data['captions']['instagram']) == post['text']]
+                      by_caption = [slot for slot, (_, data) in expected.items() if data['captions'].get(service, data['captions'].get('instagram')) == post['text']]
                       slot = by_caption[0] if len(by_caption) == 1 else local.time()
                       if slot not in expected:
                           print(local, service, post['id'], post['status'], 'sentAt', sent, 'unmatched lesson', (post.get('metadata') or {}).get('title'), post['text'])
@@ -86,7 +93,7 @@ jobs:
                           response.raise_for_status()
                           hashes[source] = hashlib.sha256(response.content).digest()
                       matches = {
-                          'caption': post['text'] == lesson['captions'].get(service, lesson['captions']['instagram']),
+                          'caption': post['text'] == lesson['captions'].get(service, lesson['captions'].get('instagram')),
                           'video': hashes.get(source) == hashlib.sha256(base.with_suffix('.mp4').read_bytes()).digest(),
                           'reel': service != 'facebook' or (post.get('metadata') or {}).get('type') == 'reel',
                           'time': local.time() == slot,

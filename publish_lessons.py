@@ -1,5 +1,6 @@
 """Upload a prepared English lesson to Cloudinary and schedule verified Buffer channels."""
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -130,7 +131,45 @@ def verified_channels(*, log_profiles=False, partial=False):
     return found
 
 
+AB_START = date(2026, 12, 28)
+AB_SERVICES = frozenset({"facebook", "tiktok"})
+
+
+def load_ab_card(day):
+    """One passive video, with the answer in the post text on all three channels."""
+    if day < AB_START:
+        raise ValueError("A/B yayın başlangıcı öncesi.")
+    path = ROOT / "morning-ab" / f"{day}-10.json"
+    video = path.with_suffix(".mp4")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    choices, key, captions = data["choices"], data["key"], data["captions"]
+    if (data["day"] != str(day) or key not in ("A", "B") or len(choices) != 2
+            or not all(x.startswith(f"{letter}) ") and x[3:].strip() for letter, x in zip("AB", choices))
+            or choices[0][3:].casefold() == choices[1][3:].casefold()
+            or data["phrase"] != choices["AB".index(key)][3:]
+            or not data["translation"].strip() or not data["explanation"].strip()
+            or not 1 <= len(data["youtube_title"]) <= 100
+            or set(captions) != AB_SERVICES | {"youtube"}
+            or hashlib.sha256(video.read_bytes()).hexdigest() != data["sha256"]):
+        raise ValueError("A/B dosyası, soru veya yanıt anahtarı eşleşmedi.")
+    for text in captions.values():
+        if (not all(s in text for s in [*choices, data["translation"], data["explanation"], f"✅ Doğru cevap {key}."])
+                or text.count("✅ Doğru cevap ") != 1 or text.index(choices[1]) > text.index("✅ Doğru cevap ")
+                or any(s in text.lower() for s in ("oy ver", "tıkla", "21.30", "21:30", "dokun"))):
+            raise ValueError("A/B gönderisinde soru ve açıklama eşleşmiyor.")
+    info = json.loads(subprocess.check_output([
+        "ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_name,width,height",
+        "-of", "json", str(video)], text=True))
+    if (abs(float(info["format"]["duration"]) - 10) > .05
+            or not any(s.get("width") == 1080 and s.get("height") == 1920 and s["codec_name"] == "h264"
+                       for s in info["streams"]) or not any(s["codec_name"] == "aac" for s in info["streams"])):
+        raise ValueError("A/B kartı 10 saniye, 1080×1920 ve H.264/AAC olmalı.")
+    return data, video
+
+
 def load_lesson(day, hour):
+    if hour == 10:
+        return load_ab_card(day)
     directory = ROOT / ("webcam-lessons" if hour == WEBCAM_HOUR else "lessons")
     quiz = hour == 20 and day >= QUIZ_START
     if quiz:
@@ -359,6 +398,8 @@ def move_pending_post(post, service, due, lesson, video):
 
 
 def plan(day, hour, lesson, video, organizations, mode):
+    if hour == 10 and not set(organizations) <= AB_SERVICES:
+        raise ValueError("A/B kartı yalnız Facebook ve TikTok Buffer kanallarına gönderilebilir.")
     url = None
     errors = []
     for service, organization in organizations.items():
@@ -378,6 +419,8 @@ def plan(day, hour, lesson, video, organizations, mode):
                     or Path(unquote(urlsplit(lesson_source(post)).path)).name == video.name
                 )
             ]
+            if hour == 10 and elsewhere:
+                raise RuntimeError("A/B videosu başka bir saatte kayıtlı. Gönderi taşınmadı.")
             if hour == 20 and day >= QUIZ_START and elsewhere:
                 raise RuntimeError("Test başka bir saatte kayıtlı. Gönderi taşınmadı.")
             if len(elsewhere) > 1 or (elsewhere and records):
@@ -430,7 +473,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=("validate", "preflight", "publish", "verify", "cover", "status"))
     parser.add_argument("--date", type=date.fromisoformat)
-    parser.add_argument("--hour", type=int, choices=(15, WEBCAM_HOUR, 17, 19, 20))
+    parser.add_argument("--hour", type=int, choices=(10, 15, WEBCAM_HOUR, 17, 19, 20))
     args = parser.parse_args()
     if args.mode == "cover" and (args.hour != WEBCAM_HOUR or args.date is None):
         parser.error("Kapak düzenlemesi için tarih ve 16.00 saati gerekli.")
@@ -456,6 +499,10 @@ def main():
         day_hours = (*day_hours, WEBCAM_HOUR)
     if day >= QUIZ_START and args.hour == 20:
         day_hours = (*day_hours, 20)
+    if args.hour == 10 and day >= AB_START:
+        day_hours = (10,)
+        if args.mode == "publish" and day != today:
+            parser.error("A/B kartı yalnızca bugün için planlanabilir.")
     if args.hour and args.hour not in day_hours:
         parser.error("Seçilen saat bu tarihin yayın planında yok.")
     hours = (args.hour,) if args.hour else day_hours
@@ -465,6 +512,9 @@ def main():
         if args.mode == "publish":
             raise RuntimeError("Geçişten önceki gün için yeni gönderi oluşturulamaz.")
     expected = set(CHANNELS) if day >= FACEBOOK_START else {"instagram", "tiktok"}
+    if args.hour == 10:
+        expected = AB_SERVICES
+        organizations = {k: v for k, v in organizations.items() if k in expected}
     if args.mode == "cover":
         expected = PROFILE_COVER_SERVICES
     errors = []
