@@ -57,14 +57,31 @@ def verify():
     ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9", "v": "http://www.google.com/schemas/sitemap-video/1.1"}
     listed = {n.text for n in sitemap.findall("s:url/s:loc", ns)}
     pages = set()
+    old = set(json.loads((OUT.parent / "tools/legacy_urls.json").read_text()).values())
+    aliases = set()
+    directory = (OUT / "llms.txt").read_text()
+    titles, descriptions = set(), set()
     for file in OUT.rglob("index.html"):
         path = file.relative_to(OUT).as_posix().removesuffix("index.html")
         url = BASE + path
+        if path.startswith("ders/") and file.parent.name in old:
+            redirect = Page()
+            text = file.read_text()
+            redirect.feed(text)
+            dest, = redirect.canonicals
+            require(dest in listed and dest != url and f'content="0;url={dest}"' in text, url)
+            aliases.add(file.parent.name)
+            continue
         pages.add(url)
         page = Page()
         page.feed(file.read_text())
         require(page.canonicals == [url] and page.h1 == 1 and page.meta.get("description"), url)
         if path.startswith("ders/"):
+            require(f"({url})" in directory, url)
+            title = file.read_text().split("<title>")[1].split("</title>")[0]
+            require(title not in titles and page.meta["description"] not in descriptions, url)
+            titles.add(title)
+            descriptions.add(page.meta["description"])
             videos = [n for n in page.graph if n["@type"] == "VideoObject"]
             require(len(videos) == 1 and videos[0].get("thumbnailUrl") and videos[0].get("uploadDate"), url)
             page.refs.extend([videos[0]["thumbnailUrl"], videos[0]["contentUrl"]])
@@ -73,8 +90,9 @@ def verify():
             if target.startswith(BASE):
                 dest = OUT / unquote(urlparse(target[len(BASE):]).path)
                 require(dest.is_file() or (dest / "index.html").is_file(), (url, link))
+    require(aliases == old, "Missing legacy redirects")
     require(listed == pages, "Sitemap and generated pages differ")
-    require(len(sitemap.findall("s:url/v:video", ns)) == len(list((OUT / "ders").glob("*/index.html"))), "Video sitemap count")
+    require(len(sitemap.findall("s:url/v:video", ns)) == len(actual), "Video sitemap count")
     print(f"Verified {len(pages)} pages and their internal links.")
 
 if __name__ == "__main__":

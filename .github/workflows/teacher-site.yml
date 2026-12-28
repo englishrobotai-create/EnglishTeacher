@@ -14,6 +14,8 @@ on:
       - 'publish_lessons.py'
       - 'artwork/**'
       - 'tools/build_site.py'
+      - 'tools/lesson_seo.py'
+      - 'tools/legacy_urls.json'
       - 'tools/check_site.py'
       - 'tools/legal_pages.py'
       - 'studio.css'

@@ -81,3 +81,11 @@ footer{flex-wrap:wrap}
 .solution summary{cursor:pointer;font-weight:700}
 .solution[open] summary{margin-bottom:1rem}
 .series-links{display:flex;flex-wrap:wrap;gap:6px 12px}
+
+.watch video{height:auto;object-fit:contain}
+.watch h1{font-size:clamp(35px,4vw,58px);line-height:1.08;letter-spacing:-.04em;overflow-wrap:anywhere}
+.watch nav a{text-decoration:underline;text-underline-offset:4px}
+.watch nav a:hover{color:var(--rust)}
+.watch .trans{line-height:1.45}
+.watch>div{min-width:0}
+@media(max-width:760px){.watch video{max-height:56vh}.watch{gap:24px}}

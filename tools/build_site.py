@@ -1,5 +1,6 @@
 """Build the English Teacher website from the project's existing video lessons."""
 from legal_pages import PAGES
+from lesson_seo import describe, related, slug
 
 import html
 import sys
@@ -58,7 +59,7 @@ def available(now):
                 yield src, kind, when
 
 
-def practice(d, desc, rows):
+def practice(d, rows):
     if d["kind"] == "ab":
         choices = "".join(f'<li lang="en">{h(option)}</li>' for option in d["choices"])
         return (f'<ul>{choices}</ul><details class="solution"><summary>Cevabı göster</summary>'
@@ -69,7 +70,7 @@ def practice(d, desc, rows):
         block = f'<details class="solution"><summary>{heading}</summary>{block}</details>'
     else:
         block = f'<h2>{heading}</h2>{block}'
-    return f'<p>{h(desc)}</p>{block}'
+    return block
 
 
 def breadcrumbs(trail):
@@ -91,9 +92,9 @@ def layout(path, title, desc, body, schema, image="artwork/social.jpg"):
     archive_link = f'<a class="archive-link" href="{prefix}#dersler">Ders arşivi <span aria-hidden="true">↗</span></a>'
     structured = json.dumps({"@context":"https://schema.org","@graph":schema},ensure_ascii=False).replace("<",r"\u003c")
     return f'''<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{h(title)}</title>
-<meta name="description" content="{h(desc)}"><meta name="robots" content="index,follow,max-image-preview:large,max-video-preview:-1">
+<meta name="description" content="{h(desc)}"><meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large,max-video-preview:-1">
 <link rel="canonical" href="{BASE}{path}"><link rel="icon" href="{prefix}artwork/teacher.png"><link rel="stylesheet" href="{prefix}studio.css"><meta name="theme-color" content="#f9f5ee">
-<meta property="og:type" content="{'video.other' if path.startswith('ders/') else 'website'}"><meta property="og:site_name" content="English Teacher"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="{BASE}{path}"><meta property="og:title" content="{h(title)}"><meta property="og:description" content="{h(desc)}"><meta property="og:image" content="{BASE}{image}"><meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">{structured}</script></head>
+<meta property="og:type" content="{'video.other' if path.startswith('ders/') else 'website'}"><meta property="og:site_name" content="English Teacher"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="{BASE}{path}"><meta property="og:title" content="{h(title)}"><meta property="og:description" content="{h(desc)}"><meta property="og:image" content="{BASE}{image}"><meta property="og:image:alt" content="{h(title)}"><meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">{structured}</script></head>
 <body><a class="skip" href="#icerik">İçeriğe geç</a><header class="masthead" id="ust"><div class="mast-inner">{brand}
 <nav class="desktop-menu" aria-label="Ders menüsü">{series_links}{archive_link}</nav>
 <details class="mobile-menu"><summary>Menü <span class="menu-lines" aria-hidden="true"></span></summary>
@@ -111,6 +112,11 @@ def build():
     shutil.copy(ROOT/"studio.js",OUT)
     (OUT/"lessons").mkdir(exist_ok=True)
     lessons = []
+    legacy = json.loads((ROOT / "tools/legacy_urls.json").read_text())
+    reserved = set(legacy.values())
+    paths = set()
+    for_old = {}
+
     for src, kind, when in available(datetime.now(ISTANBUL)):
         video = src.with_suffix(".mp4")
         d = json.loads(src.read_text(encoding="utf-8-sig"))
@@ -119,13 +125,25 @@ def build():
         d["headline"] = d["translation"] if kind == "ab" else d["phrase"]
         d["subtitle"] = "İngilizcesi hangisi?" if kind == "ab" else d["translation"]
         d["lang"] = "tr" if kind == "ab" else "en"
-        slug = re.sub(r"[^a-z0-9]+","-",d["phrase"].lower().replace("’","").replace("'","")).strip("-")
-        if kind:
-            slug = f"{kind}-{src.stem[:10]}" + (f"-{slug}" if kind != "ab" else "")
-        path = f"ders/{slug}/"
-        if any(i["path"] == path for i in lessons): path = f"ders/{slug}-{src.stem}/"
+        name, heading, answer, desc = describe(d, src.stem)
+        if not name or name in reserved or name in paths:
+            example = (d.get("examples") or d.get("words") or [{}])[0].get("english", "")
+            suffix = slug(example)[:45].rstrip("-")
+            name = name + "-" + (suffix or "ornekler")
+            heading += " · " + (example or d["translation"])
+        if name in paths or name in reserved:
+            name += "-" + src.stem
+        if any(item["heading"] == heading for item in lessons):
+            heading += when.strftime(" · %d.%m.%Y")
+        if any(item["description"] == desc for item in lessons):
+            desc = heading + " " + desc
+        paths.add(name)
+        path = f"ders/{name}/"
+        d.update(heading=heading, answer=answer, description=desc)
+        if src.stem in legacy:
+            for_old[legacy[src.stem]] = path
         thumb = f"artwork/{src.stem}.jpg"
-        subprocess.run(["ffmpeg","-loglevel","error","-y","-ss",str((d.get("cover_offset_ms") or 1000)/1000),"-i",str(video),"-frames:v","1","-vf","scale=360:-2",str(OUT/thumb)],check=True)
+        subprocess.run(["ffmpeg","-loglevel","error","-y","-ss",str((d.get("cover_offset_ms") or 1000)/1000),"-i",str(video),"-frames:v","1","-vf","scale=720:-2",str(OUT/thumb)],check=True)
         duration = float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",str(video)]))
         shutil.copy(video,OUT/"lessons")
         lessons.append(dict(d,path=path,thumb=thumb,video=f"lessons/{video.name}",
@@ -141,7 +159,7 @@ def build():
     hero=f'''<section class="hero"><div class="intro"><div class="eyebrow"><i></i> GÜNLÜK İNGİLİZCE</div><h1>Hayatın içinden<br><em>İngilizce.</em></h1><p>Bir ifadeyi dinle, Türkçe karşılığını gör ve kendi cümlende kullan.</p><a class="cta" href="{lessons[0]["path"]}">▶ &nbsp; Son dersi izle</a></div><div class="portrait"><img src="artwork/classroom.webp" width="1080" height="700" alt="English Teacher’ın sınıfında geçen bir İngilizce dersi" fetchpriority="high"><span lang="en">English Teacher</span></div></section>'''
     buttons = ''.join(f'<button data-kind="{key}" aria-pressed="false">{h(name)}</button>' for key,name in LABELS.items())
     archive=f'''<section id="dersler"><div class="sectiontitle"><div><div class="eyebrow">VİDEO KÜTÜPHANESİ</div><h2>Ders arşivi</h2></div><span id="count" aria-live="polite">{len(lessons)} ders</span></div><div class="filters" hidden><button data-kind="all" aria-pressed="true">Tümü</button>{buttons}</div><div class="grid">{cards}</div><nav class="series-links" aria-label="Ders serileri">{series_links}</nav></section><script defer src="studio.js"></script>'''
-    (OUT/"index.html").write_text(layout("","English Teacher | Günlük İngilizce video dersleri","Günlük konuşma kalıpları ve temalı İngilizce kelimeler. Kısa videolarla telaffuzu dinle, Türkçe anlamları ve örnek cümleleri incele.",hero+archive,[ORG,{"@type":"WebSite","name":"English Teacher","inLanguage":"tr","url":BASE}]))
+    (OUT/"index.html").write_text(layout("","Günlük İngilizce dersleri, kelimeler ve testler | English Teacher","Türkçe açıklamalı kısa İngilizce videolarla günlük konuşma kalıplarını ve kelimeleri öğren. Sesli A/B soruları ve üç soruluk testlerle kendini dene.",hero+archive,[ORG,{"@type":"WebSite","@id":BASE+"#website","name":"English Teacher","inLanguage":"tr","url":BASE}]))
     ns="http://www.sitemaps.org/schemas/sitemap/0.9"
     vns="http://www.google.com/schemas/sitemap-video/1.1"
     ET.register_namespace("",ns); ET.register_namespace("video",vns)
@@ -174,20 +192,43 @@ def build():
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "index.html").write_text(layout(path, title + " | English Teacher", desc, page, [schema]))
         add_url(path)
+    for previous, target in for_old.items():
+        folder = OUT / "ders" / previous
+        folder.mkdir(parents=True, exist_ok=True)
+        url = h(BASE + target)
+        (folder / "index.html").write_text(
+            f'<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Ders taşındı</title>'
+            f'<link rel="canonical" href="{url}"><meta http-equiv="refresh" content="0;url={url}">'
+            f'</head><body><a href="{url}">Derse git</a></body></html>')
     for idx,d in enumerate(lessons):
-        title=d["youtube_title"]+" | English Teacher"
-        desc=d["captions"]["youtube"].split("#")[0].strip()
+        title=d["heading"]+" | English Teacher"
+        desc=d["description"]
         rows="".join(f'<li><strong lang="en">{h(pair["english"])}</strong><span>{h(pair["turkish"])}</span></li>' for pair in (d.get("words") or d.get("examples") or []))
-        nxt=lessons[(idx+1)%len(lessons)]
+        note = f'<h2>Nasıl kullanılır?</h2><p>{h(d["note"])}</p>' if d["note"] else ""
+        more = related(d, lessons)
         collection, series_name, _ = SERIES[d["kind"]]
         crumb, crumb_schema = breadcrumbs([("", "Ana sayfa"), (collection, series_name), (d["path"], d["headline"])])
-        body=f'''{crumb}<section class="watch"><video controls playsinline preload="metadata" poster="../../{d["thumb"]}" src="../../{d["video"]}" aria-label="{h(d["phrase"])}"></video><div><div class="eyebrow">{label(d)} · {d["seconds"]} sn</div><h1 lang="{d["lang"]}">{h(d["headline"])}</h1><p class="trans">{h(d["subtitle"])}</p>{practice(d,desc,rows)}<a class="next" href="../../{nxt["path"]}">Sonraki ders &nbsp;→ &nbsp; {h(nxt["headline"])}</a></div></section>'''
-        schema={"@type":"VideoObject","@id":BASE+d["path"]+"#video","inLanguage":"en","mainEntityOfPage":BASE+d["path"],"name":d["youtube_title"],"description":desc,"thumbnailUrl":BASE+d["thumb"],"uploadDate":d["date"],"duration":f'PT{d["seconds"]}S',"contentUrl":BASE+d["video"],"url":BASE+d["path"],"publisher":ORG}
+        body=f"""{crumb}<section class="watch">
+<video controls playsinline preload="metadata" width="1080" height="1920" poster="../../{d['thumb']}" src="../../{d['video']}" aria-label="{h(d['heading'])}"></video>
+<div><div class="eyebrow">{label(d)} · {d['seconds']} sn</div><h1>{h(d['heading'])}</h1>
+<p class="trans">{h(d['answer'])}</p>{note}{practice(d,rows)}
+<nav aria-label="İlgili dersler"><h2>İlgili dersler</h2><ul>{more}</ul></nav></div></section>"""
+        schema={"@type":"VideoObject","@id":BASE+d["path"]+"#video","inLanguage":["tr","en"],"mainEntityOfPage":BASE+d["path"],"name":d["heading"],"description":desc,"thumbnailUrl":BASE+d["thumb"],"uploadDate":d["date"],"duration":f'PT{d["seconds"]}S',"contentUrl":BASE+d["video"],"url":BASE+d["path"],"publisher":ORG}
+        page_schema = {"@type":"WebPage","@id":BASE+d["path"],"name":d["heading"],
+                       "url":BASE+d["path"],"inLanguage":"tr","mainEntity":{"@id":schema["@id"]},
+                       "isPartOf":{"@id":BASE+"#website"}}
         folder=OUT/d["path"];folder.mkdir(parents=True,exist_ok=True)
-        (folder/"index.html").write_text(layout(d["path"],title,desc,body,[schema,crumb_schema],d["thumb"]))
+        (folder/"index.html").write_text(layout(d["path"],title,desc,body,[schema,crumb_schema,page_schema],d["thumb"]))
         v=ET.SubElement(add_url(d["path"]),f"{{{vns}}}video")
         for k,val in {"thumbnail_loc":schema["thumbnailUrl"],"title":schema["name"],"description":desc,"content_loc":schema["contentUrl"],"publication_date":schema["uploadDate"],"duration":str(d["seconds"])}.items():
             ET.SubElement(v,f"{{{vns}}}{k}").text=val
+    # A plain text directory for readers and tools that consume Markdown.
+    lines = ["# English Teacher", "", "> Türkçe açıklamalı İngilizce video dersleri, örnek cümleler ve testler.", ""]
+    for key, (url, title, _) in SERIES.items():
+        lines.extend(["## " + title, "", f"- [Tüm dersler]({BASE}{url})"])
+        lines.extend(f"- [{d['heading']}]({BASE}{d['path']})" for d in lessons if d["kind"] == key)
+        lines.append("")
+    (OUT / "llms.txt").write_text("\n".join(lines),encoding="utf8")
     (OUT / "404.html").write_text(
         '<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         '<meta name="robots" content="noindex"><title>Sayfa bulunamadı | English Teacher</title>'
