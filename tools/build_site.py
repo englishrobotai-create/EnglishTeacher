@@ -235,4 +235,5 @@ def build():
         f'<link rel="stylesheet" href="{BASE}studio.css"><main class="legal"><h1>Sayfa bulunamadı</h1>'
         f'<p>Bu adreste bir ders yok. <a href="{BASE}#dersler">Ders arşivini aç</a></p></main></html>')
     ET.ElementTree(sitemap).write(OUT/"sitemap.xml",encoding="utf-8",xml_declaration=True)
+    (OUT/"pages.txt").write_text("".join(node.text+"\n" for node in sitemap.findall(f"{{{ns}}}url/{{{ns}}}loc")), encoding="utf-8")
 if __name__=="__main__": build()

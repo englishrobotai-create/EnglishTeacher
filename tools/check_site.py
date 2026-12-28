@@ -92,6 +92,7 @@ def verify():
                 require(dest.is_file() or (dest / "index.html").is_file(), (url, link))
     require(aliases == old, "Missing legacy redirects")
     require(listed == pages, "Sitemap and generated pages differ")
+    require(set((OUT / "pages.txt").read_text(encoding="utf-8").splitlines()) == pages, "Text sitemap and pages differ")
     require(len(sitemap.findall("s:url/v:video", ns)) == len(actual), "Video sitemap count")
     print(f"Verified {len(pages)} pages and their internal links.")
 
