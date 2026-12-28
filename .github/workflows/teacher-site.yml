@@ -1,10 +1,17 @@
 name: English Teacher website
 on:
   workflow_dispatch:
+  schedule:
+    # UTC, five minutes after the Istanbul release slots.
+    - cron: '5 7,10,13,16,17 * * *'
   push:
     branches: [main]
     paths:
       - 'lessons/**'
+      - 'webcam-lessons/**'
+      - 'quiz-lessons/**'
+      - 'morning-ab/**'
+      - 'publish_lessons.py'
       - 'artwork/**'
       - 'tools/build_site.py'
       - 'tools/check_site.py'
@@ -23,9 +30,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
       - name: Install video tools
         run: |
+          python3 -m pip install "requests>=2.32,<3"
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get update
             sudo apt-get install -y ffmpeg

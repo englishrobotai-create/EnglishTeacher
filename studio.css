@@ -72,3 +72,12 @@ footer{flex-wrap:wrap}
   .colophon nav a,.to-top,.foot-email{min-height:36px;display:inline-flex;align-items:center;gap:5px}
   .foot-base{align-items:flex-start}.foot-base nav{gap:0 14px}
 }
+
+.card.teacher{background:#e1efe5;border-color:#c6dfce;color:#204d3a}
+.card.quiz{background:#ffe8c6;border-color:#efcea0;color:#67350c}
+.card.ab{background:#eee6fc;border-color:#dcd0f4;color:#432c68}
+.card h3,.cardbottom span{overflow-wrap:anywhere}
+.solution{margin:1rem 0;padding:1rem;border:1px solid var(--line);border-radius:14px}
+.solution summary{cursor:pointer;font-weight:700}
+.solution[open] summary{margin-bottom:1rem}
+.series-links{display:flex;flex-wrap:wrap;gap:6px 12px}

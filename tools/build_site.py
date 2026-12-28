@@ -2,6 +2,8 @@
 from legal_pages import PAGES
 
 import html
+import sys
+from datetime import date, datetime
 import json
 import re
 import shutil
@@ -10,6 +12,9 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from publish_lessons import ISTANBUL, slot_time
+
 OUT = ROOT / "_site"
 BASE = "https://englishrobotai-create.github.io/EnglishTeacher/"
 SOCIAL = {
@@ -24,11 +29,48 @@ ORG = {"@type": "Organization", "name": "English Teacher", "url": BASE,
        "logo": BASE + "artwork/teacher.png", "sameAs": list(SOCIAL.values())}
 
 SERIES = {
-    False: ("seriler/konusma-kaliplari/", "Günlük İngilizce konuşma kalıpları",
+    "phrase": ("seriler/konusma-kaliplari/", "Günlük İngilizce konuşma kalıpları",
             "Bir teklifi geri çevirmekten plan yapmaya, günlük konuşmalarda kullanabileceğiniz ifadeleri Türkçe karşılıkları ve kısa İngilizce örneklerle dinleyin."),
-    True: ("seriler/5-ingilizce-kelime/", "5 İngilizce kelime",
+    "words": ("seriler/5-ingilizce-kelime/", "5 İngilizce kelime",
            "Her videoda aynı konuyla ilgili beş kelime öğrenin. Ulaşım, alışveriş ve seyahat gibi durumlarda kullanacağınız kelimeleri Türkçe anlamlarıyla inceleyin."),
+    "teacher": ("seriler/gunun-kelimesi/", "Öğretmenle günün kelimesi",
+                "Bir kelimenin farklı durumlarda nasıl kullanıldığını kısa cümlelerle dinle."),
+    "quiz": ("seriler/ingilizce-testi/", "İngilizce testi",
+             "Üç kısa soruyu yanıtla. Sonra doğru cümleleri dinleyip tekrar et."),
+    "ab": ("seriler/a-mi-b-mi/", "A mı B mi?",
+           "İki seçenekten birini seç. Cevabı açarak aralarındaki farkı öğren."),
 }
+LABELS = {"phrase": "Konuşma kalıpları", "words": "5 İngilizce kelime",
+          "teacher": "Günün kelimesi", "quiz": "İngilizce testi", "ab": "A mı B mi?"}
+SOURCES = {"lessons": None, "webcam-lessons": "teacher", "quiz-lessons": "quiz", "morning-ab": "ab"}
+
+
+def available(now):
+    # Keep the original archive first so existing URLs always win slug collisions.
+    for folder, kind in SOURCES.items():
+        for src in sorted((ROOT / folder).glob("*.json")):
+            if not src.with_suffix(".mp4").is_file():
+                continue
+            day = date.fromisoformat(src.stem[:10])
+            hour = int(src.stem[11:] or 15)
+            when = datetime.combine(day, slot_time(day, hour), ISTANBUL)
+            if when <= now:
+                yield src, kind, when
+
+
+def practice(d, desc, rows):
+    if d["kind"] == "ab":
+        choices = "".join(f'<li lang="en">{h(option)}</li>' for option in d["choices"])
+        return (f'<ul>{choices}</ul><details class="solution"><summary>Cevabı göster</summary>'
+                f'<strong>{h(d["key"])} · {h(d["phrase"])}</strong><p>{h(d["explanation"])}</p></details>')
+    heading = {"words": "Kelimeler", "quiz": "Doğru cevaplar"}.get(d["kind"], "Örnek cümleler")
+    block = f'<ul>{rows}</ul>'
+    if d["kind"] == "quiz":
+        block = f'<details class="solution"><summary>{heading}</summary>{block}</details>'
+    else:
+        block = f'<h2>{heading}</h2>{block}'
+    return f'<p>{h(desc)}</p>{block}'
+
 
 def breadcrumbs(trail):
     items = [{"@type": "ListItem", "position": n, "name": name, "item": BASE + path}
@@ -44,7 +86,8 @@ def layout(path, title, desc, body, schema, image="artwork/social.jpg"):
     links = "".join(f'<a rel="me" href="{h(url)}">{name} <span aria-hidden="true">↗</span></a>' for name,url in SOCIAL.items())
     legal_links = "".join(f'<a href="{prefix}yasal/{slug}/">{h(page[0])}</a>' for slug, page in PAGES.items())
     series_links = "".join(f'<a href="{prefix}{url}">{label}</a>' for url, label in (
-        (SERIES[False][0], "Konuşma kalıpları"), (SERIES[True][0], "5 İngilizce kelime")))
+        (SERIES["phrase"][0], "Konuşma kalıpları"), (SERIES["words"][0], "5 İngilizce kelime")))
+    all_series = "".join(f'<a href="{prefix}{url}">{LABELS[key]}</a>' for key,(url,_,_) in SERIES.items())
     archive_link = f'<a class="archive-link" href="{prefix}#dersler">Ders arşivi <span aria-hidden="true">↗</span></a>'
     structured = json.dumps({"@context":"https://schema.org","@graph":schema},ensure_ascii=False).replace("<",r"\u003c")
     return f'''<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{h(title)}</title>
@@ -54,10 +97,10 @@ def layout(path, title, desc, body, schema, image="artwork/social.jpg"):
 <body><a class="skip" href="#icerik">İçeriğe geç</a><header class="masthead" id="ust"><div class="mast-inner">{brand}
 <nav class="desktop-menu" aria-label="Ders menüsü">{series_links}{archive_link}</nav>
 <details class="mobile-menu"><summary>Menü <span class="menu-lines" aria-hidden="true"></span></summary>
-<nav aria-label="Mobil menü">{archive_link}{series_links}<a href="#sosyal">Sosyal hesaplar</a></nav></details></div></header><main id="icerik">{body}</main>
+<nav aria-label="Mobil menü">{archive_link}{all_series}<a href="#sosyal">Sosyal hesaplar</a></nav></details></div></header><main id="icerik">{body}</main>
 <footer class="colophon" id="sosyal"><div class="foot-inner"><div class="foot-main">
 <div class="foot-brand">{brand}<p>Günlük İngilizce video dersleri</p><a class="foot-email" href="mailto:englishrobotai@gmail.com">englishrobotai@gmail.com</a></div>
-<div><h2 id="foot-series">Dersler</h2><nav aria-labelledby="foot-series"><a href="{prefix}#dersler">Ders arşivi</a>{series_links}</nav></div>
+<div><h2 id="foot-series">Dersler</h2><nav aria-labelledby="foot-series"><a href="{prefix}#dersler">Ders arşivi</a>{all_series}</nav></div>
 <div><h2 id="foot-social">Sosyal hesaplar</h2><nav class="social-list" aria-labelledby="foot-social">{links}</nav></div>
 </div><div class="foot-base"><nav aria-label="Yasal bilgiler">{legal_links}</nav><a href="#ust" class="to-top">Başa dön <span aria-hidden="true">↑</span></a></div></div></footer></body></html>'''
 
@@ -68,31 +111,36 @@ def build():
     shutil.copy(ROOT/"studio.js",OUT)
     (OUT/"lessons").mkdir(exist_ok=True)
     lessons = []
-    for src in sorted((ROOT/"lessons").glob("*.json")):
+    for src, kind, when in available(datetime.now(ISTANBUL)):
         video = src.with_suffix(".mp4")
-        if not video.exists(): continue
-        d = json.loads(src.read_text())
+        d = json.loads(src.read_text(encoding="utf-8-sig"))
+        d["kind"] = kind or ("words" if d.get("words") else "phrase")
+        d["when"] = when
+        d["headline"] = d["translation"] if kind == "ab" else d["phrase"]
+        d["subtitle"] = "İngilizcesi hangisi?" if kind == "ab" else d["translation"]
+        d["lang"] = "tr" if kind == "ab" else "en"
         slug = re.sub(r"[^a-z0-9]+","-",d["phrase"].lower().replace("’","").replace("'","")).strip("-")
+        if kind:
+            slug = f"{kind}-{src.stem[:10]}" + (f"-{slug}" if kind != "ab" else "")
         path = f"ders/{slug}/"
         if any(i["path"] == path for i in lessons): path = f"ders/{slug}-{src.stem}/"
         thumb = f"artwork/{src.stem}.jpg"
-        subprocess.run(["ffmpeg","-loglevel","error","-y","-ss","1","-i",str(video),"-frames:v","1","-vf","scale=360:-2",str(OUT/thumb)],check=True)
+        subprocess.run(["ffmpeg","-loglevel","error","-y","-ss",str((d.get("cover_offset_ms") or 1000)/1000),"-i",str(video),"-frames:v","1","-vf","scale=360:-2",str(OUT/thumb)],check=True)
         duration = float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",str(video)]))
         shutil.copy(video,OUT/"lessons")
-        uploaded = subprocess.check_output(
-            ["git", "log", "--diff-filter=A", "--format=%cI", "--", str(video.relative_to(ROOT))],
-            cwd=ROOT, text=True).splitlines()
-        lessons.append(dict(d,path=path,thumb=thumb,video=f"lessons/{video.name}",seconds=round(duration),date=uploaded[-1] if uploaded else src.stem[:10],word=bool(d.get("words"))))
-    lessons.reverse()
+        lessons.append(dict(d,path=path,thumb=thumb,video=f"lessons/{video.name}",
+                            seconds=round(duration),date=when.isoformat()))
+    lessons.sort(key=lambda d:d["when"], reverse=True)
     if not lessons: raise ValueError("No video lessons")
-    def label(d): return "5 İngilizce kelime" if d["word"] else "Konuşma kalıbı"
+    def label(d): return LABELS[d["kind"]]
     def card(d, prefix=""):
-        key="words" if d["word"] else "phrase"
-        return f'''<a class="card {key}" data-type="{key}" href="{prefix}{d["path"]}"><div class="cardtop"><span>{label(d)}</span><span>{d["seconds"]} sn</span></div><h3 lang="en">{h(d["phrase"])}</h3><div class="cardbottom"><span>{h(d["translation"])}</span><b aria-hidden="true">▶</b></div></a>'''
+        key=d["kind"]
+        return f'''<a class="card {key}" data-type="{key}" href="{prefix}{d["path"]}"><div class="cardtop"><span>{label(d)}</span><span>{d["seconds"]} sn</span></div><h3 lang="{d["lang"]}">{h(d["headline"])}</h3><div class="cardbottom"><span>{h(d["subtitle"])}</span><b aria-hidden="true">▶</b></div></a>'''
     cards="".join(card(d) for d in lessons)
     series_links = " · ".join(f'<a href="{path}">{h(name)}</a>' for path, name, _ in SERIES.values())
     hero=f'''<section class="hero"><div class="intro"><div class="eyebrow"><i></i> GÜNLÜK İNGİLİZCE</div><h1>Hayatın içinden<br><em>İngilizce.</em></h1><p>Bir ifadeyi dinle, Türkçe karşılığını gör ve kendi cümlende kullan.</p><a class="cta" href="{lessons[0]["path"]}">▶ &nbsp; Son dersi izle</a></div><div class="portrait"><img src="artwork/classroom.webp" width="1080" height="700" alt="English Teacher’ın sınıfında geçen bir İngilizce dersi" fetchpriority="high"><span lang="en">English Teacher</span></div></section>'''
-    archive=f'''<section id="dersler"><div class="sectiontitle"><div><div class="eyebrow">VİDEO KÜTÜPHANESİ</div><h2>Ders arşivi</h2></div><span id="count" aria-live="polite">{len(lessons)} ders</span></div><div class="filters" hidden><button data-kind="all" aria-pressed="true">Tümü</button><button data-kind="phrase" aria-pressed="false">Konuşma kalıpları</button><button data-kind="words" aria-pressed="false">5 İngilizce kelime</button></div><div class="grid">{cards}</div><nav class="series-links" aria-label="Ders serileri">{series_links}</nav></section><script defer src="studio.js"></script>'''
+    buttons = ''.join(f'<button data-kind="{key}" aria-pressed="false">{h(name)}</button>' for key,name in LABELS.items())
+    archive=f'''<section id="dersler"><div class="sectiontitle"><div><div class="eyebrow">VİDEO KÜTÜPHANESİ</div><h2>Ders arşivi</h2></div><span id="count" aria-live="polite">{len(lessons)} ders</span></div><div class="filters" hidden><button data-kind="all" aria-pressed="true">Tümü</button>{buttons}</div><div class="grid">{cards}</div><nav class="series-links" aria-label="Ders serileri">{series_links}</nav></section><script defer src="studio.js"></script>'''
     (OUT/"index.html").write_text(layout("","English Teacher | Günlük İngilizce video dersleri","Günlük konuşma kalıpları ve temalı İngilizce kelimeler. Kısa videolarla telaffuzu dinle, Türkçe anlamları ve örnek cümleleri incele.",hero+archive,[ORG,{"@type":"WebSite","name":"English Teacher","inLanguage":"tr","url":BASE}]))
     ns="http://www.sitemaps.org/schemas/sitemap/0.9"
     vns="http://www.google.com/schemas/sitemap-video/1.1"
@@ -104,7 +152,7 @@ def build():
         return entry
     add_url("")
     for word, (path, title, desc) in SERIES.items():
-        members = [item for item in lessons if item["word"] == word]
+        members = [item for item in lessons if item["kind"] == word]
         if not members:
             continue
         crumb, crumb_schema = breadcrumbs([("", "Ana sayfa"), (path, title)])
@@ -112,7 +160,7 @@ def build():
                 + '<div class="grid">' + "".join(card(item, "../../") for item in members) + '</div></section>')
         schema = {"@type": "CollectionPage", "name": title, "url": BASE + path,
                   "mainEntity": {"@type": "ItemList", "itemListElement": [
-                      {"@type": "ListItem", "position": n, "url": BASE + item["path"], "name": item["phrase"]}
+                      {"@type": "ListItem", "position": n, "url": BASE + item["path"], "name": item["headline"]}
                       for n, item in enumerate(members, 1)]}}
         folder = OUT / path
         folder.mkdir(parents=True, exist_ok=True)
@@ -131,9 +179,9 @@ def build():
         desc=d["captions"]["youtube"].split("#")[0].strip()
         rows="".join(f'<li><strong lang="en">{h(pair["english"])}</strong><span>{h(pair["turkish"])}</span></li>' for pair in (d.get("words") or d.get("examples") or []))
         nxt=lessons[(idx+1)%len(lessons)]
-        collection, series_name, _ = SERIES[d["word"]]
-        crumb, crumb_schema = breadcrumbs([("", "Ana sayfa"), (collection, series_name), (d["path"], d["phrase"])])
-        body=f'''{crumb}<section class="watch"><video controls playsinline preload="metadata" poster="../../{d["thumb"]}" src="../../{d["video"]}" aria-label="{h(d["phrase"])}"></video><div><div class="eyebrow">{label(d)} · {d["seconds"]} sn</div><h1 lang="en">{h(d["phrase"])}</h1><p class="trans">{h(d["translation"])}</p><p>{h(desc)}</p><h2>{'Kelimeler' if d['word'] else 'Örnek cümleler'}</h2><ul>{rows}</ul><a class="next" href="../../{nxt["path"]}">Sonraki ders &nbsp;→ &nbsp; {h(nxt["phrase"])}</a></div></section>'''
+        collection, series_name, _ = SERIES[d["kind"]]
+        crumb, crumb_schema = breadcrumbs([("", "Ana sayfa"), (collection, series_name), (d["path"], d["headline"])])
+        body=f'''{crumb}<section class="watch"><video controls playsinline preload="metadata" poster="../../{d["thumb"]}" src="../../{d["video"]}" aria-label="{h(d["phrase"])}"></video><div><div class="eyebrow">{label(d)} · {d["seconds"]} sn</div><h1 lang="{d["lang"]}">{h(d["headline"])}</h1><p class="trans">{h(d["subtitle"])}</p>{practice(d,desc,rows)}<a class="next" href="../../{nxt["path"]}">Sonraki ders &nbsp;→ &nbsp; {h(nxt["headline"])}</a></div></section>'''
         schema={"@type":"VideoObject","@id":BASE+d["path"]+"#video","inLanguage":"en","mainEntityOfPage":BASE+d["path"],"name":d["youtube_title"],"description":desc,"thumbnailUrl":BASE+d["thumb"],"uploadDate":d["date"],"duration":f'PT{d["seconds"]}S',"contentUrl":BASE+d["video"],"url":BASE+d["path"],"publisher":ORG}
         folder=OUT/d["path"];folder.mkdir(parents=True,exist_ok=True)
         (folder/"index.html").write_text(layout(d["path"],title,desc,body,[schema,crumb_schema],d["thumb"]))

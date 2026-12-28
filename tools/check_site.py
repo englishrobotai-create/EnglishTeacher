@@ -5,7 +5,8 @@ from pathlib import Path
 from urllib.parse import unquote, urljoin, urlparse
 from xml.etree import ElementTree as ET
 
-from build_site import BASE, OUT
+from build_site import BASE, OUT, LABELS, SERIES, ISTANBUL, available
+from datetime import datetime
 
 class Page(HTMLParser):
     def __init__(self):
@@ -42,6 +43,16 @@ def require(condition, detail):
         raise ValueError(detail)
 
 def verify():
+    home = (OUT / "index.html").read_text(encoding="utf-8")
+    for key, (folder, _, _) in SERIES.items():
+        count = home.count(f'data-type="{key}"')
+        require(key in LABELS and f'data-kind="{key}"' in home, key)
+        series = (OUT / folder / "index.html").read_text(encoding="utf-8")
+        require(count and count == series.count(f'data-type="{key}"'), key)
+    current = {src.with_suffix(".mp4").name for src, _, _ in available(datetime.now(ISTANBUL))}
+    actual = {video.name for video in (OUT / "lessons").glob("*.mp4")}
+    require(actual == current, f"Unexpected or missing lessons: {actual ^ current}")
+    require(home.count('data-type="') == len(actual), "Archive count mismatch")
     sitemap = ET.parse(OUT / "sitemap.xml")
     ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9", "v": "http://www.google.com/schemas/sitemap-video/1.1"}
     listed = {n.text for n in sitemap.findall("s:url/s:loc", ns)}
