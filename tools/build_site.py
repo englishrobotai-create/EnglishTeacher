@@ -81,24 +81,40 @@ def breadcrumbs(trail):
     return '<nav class="crumbs" aria-label="Sayfa yolu">' + ' › '.join(links) + '</nav>', {
         "@type": "BreadcrumbList", "itemListElement": items}
 
+ICONS = {
+ "phrase":"M5 18L3 21V7Q3 4 6 4H18Q21 4 21 7V15Q21 18 18 18Z M8 9H16M8 13H13",
+ "words":"M3 5Q7 3 12 6Q17 3 21 5V20Q17 18 12 21Q7 18 3 20Z M12 6V21",
+ "teacher":"M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z",
+ "quiz":"M9 5H5V22H19V5H15M9 3H15V7H9Z M8 14L11 17L16 11",
+ "ab":"M7 4H4V20H7 M17 4H20V20H17 M10 10C10 6 16 7 14 11L12 13M12 16V16.3",
+ "save":"M5 5Q5 3 7 3H17Q19 3 19 5V21L12 16L5 21Z",
+ "search":"M18 10A8 8 0 1 1 2 10A8 8 0 0 1 18 10M16 16L22 22",
+ "all":"M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z",
+ "play":"M6 4L20 12L6 20Z",
+ "arrow":"M4 12H20M14 6L20 12L14 18",
+ "sound":"M3 10V14M7 6V18M11 2V22M15 7V17M19 5V19M23 10V14"}
+def icon(key):
+    return f'<svg class="i i-{key}" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="{ICONS[key]}"/></svg>'
+def bookmark(d):
+    return f'<button hidden class="save" data-id="{d["path"]}" aria-pressed="false" aria-label="{h(d["headline"])} dersini kaydet">{icon("save")}</button>'
+
 def layout(path, title, desc, body, schema, image="artwork/social.jpg"):
     prefix = "../../" if path else "./"
-    brand = f'<a class="brand" href="{prefix}"><img width="44" height="44" src="{prefix}artwork/teacher.png" alt="">English Teacher</a>'
+    brand = f'<a class="brand" href="{prefix}"><span>{icon("words")}</span>English Teacher</a>'
     links = "".join(f'<a rel="me" href="{h(url)}">{name} <span aria-hidden="true">↗</span></a>' for name,url in SOCIAL.items())
     legal_links = "".join(f'<a href="{prefix}yasal/{slug}/">{h(page[0])}</a>' for slug, page in PAGES.items())
-    series_links = "".join(f'<a href="{prefix}{url}">{label}</a>' for url, label in (
-        (SERIES["phrase"][0], "Konuşma kalıpları"), (SERIES["words"][0], "5 İngilizce kelime")))
     all_series = "".join(f'<a href="{prefix}{url}">{LABELS[key]}</a>' for key,(url,_,_) in SERIES.items())
-    archive_link = f'<a class="archive-link" href="{prefix}#dersler">Ders arşivi <span aria-hidden="true">↗</span></a>'
+    series_links = f'<a href="{prefix}" class="{"current" if not path else ""}">Ana sayfa</a><a href="{prefix}#dersler">Dersler</a><a href="{prefix}{SERIES["quiz"][0]}">Testler</a>'
+    archive_link = f'<a hidden class="saved" aria-label="Kaydettiklerim" href="{prefix}#kayitlar">{icon("save")} Kaydettiklerim</a>'
     structured = json.dumps({"@context":"https://schema.org","@graph":schema},ensure_ascii=False).replace("<",r"\u003c")
     return f'''<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{h(title)}</title>
 <meta name="description" content="{h(desc)}"><meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large,max-video-preview:-1">
-<link rel="canonical" href="{BASE}{path}"><link rel="icon" href="{prefix}artwork/teacher.png"><link rel="stylesheet" href="{prefix}studio.css"><meta name="theme-color" content="#f9f5ee">
-<meta property="og:type" content="{'video.other' if path.startswith('ders/') else 'website'}"><meta property="og:site_name" content="English Teacher"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="{BASE}{path}"><meta property="og:title" content="{h(title)}"><meta property="og:description" content="{h(desc)}"><meta property="og:image" content="{BASE}{image}"><meta property="og:image:alt" content="{h(title)}"><meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">{structured}</script></head>
+<link rel="canonical" href="{BASE}{path}"><link rel="icon" href="{prefix}artwork/teacher.png"><link rel="stylesheet" href="{prefix}studio.css?v=2"><meta name="theme-color" content="#fafaf7">
+<meta property="og:type" content="{'video.other' if path.startswith('ders/') else 'website'}"><meta property="og:site_name" content="English Teacher"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="{BASE}{path}"><meta property="og:title" content="{h(title)}"><meta property="og:description" content="{h(desc)}"><meta property="og:image" content="{BASE}{image}"><meta property="og:image:alt" content="{h(title)}"><meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">{structured}</script><script defer src="{prefix}studio.js?v=2"></script></head>
 <body><a class="skip" href="#icerik">İçeriğe geç</a><header class="masthead" id="ust"><div class="mast-inner">{brand}
-<nav class="desktop-menu" aria-label="Ders menüsü">{series_links}{archive_link}</nav>
-<details class="mobile-menu"><summary>Menü <span class="menu-lines" aria-hidden="true"></span></summary>
-<nav aria-label="Mobil menü">{archive_link}{all_series}<a href="#sosyal">Sosyal hesaplar</a></nav></details></div></header><main id="icerik">{body}</main>
+<nav class="desktop-menu" aria-label="Ders menüsü">{series_links}</nav>{archive_link}
+<details class="mobile-menu"><summary><span class="sr">Menü</span><span class="menu-lines" aria-hidden="true"></span></summary>
+<nav aria-label="Mobil menü"><a href="{prefix}#dersler">Tüm dersler</a>{all_series}<a href="#sosyal">Sosyal hesaplar</a></nav></details></div></header><main id="icerik">{body}</main>
 <footer class="colophon" id="sosyal"><div class="foot-inner"><div class="foot-main">
 <div class="foot-brand">{brand}<p>Günlük İngilizce video dersleri</p><a class="foot-email" href="mailto:englishrobotai@gmail.com">englishrobotai@gmail.com</a></div>
 <div><h2 id="foot-series">Dersler</h2><nav aria-labelledby="foot-series"><a href="{prefix}#dersler">Ders arşivi</a>{all_series}</nav></div>
@@ -153,12 +169,13 @@ def build():
     def label(d): return LABELS[d["kind"]]
     def card(d, prefix=""):
         key=d["kind"]
-        return f'''<a class="card {key}" data-type="{key}" href="{prefix}{d["path"]}"><div class="cardtop"><span>{label(d)}</span><span>{d["seconds"]} sn</span></div><h3 lang="{d["lang"]}">{h(d["headline"])}</h3><div class="cardbottom"><span>{h(d["subtitle"])}</span><b aria-hidden="true">▶</b></div></a>'''
+        search = " ".join(str(pair.get(k,"")) for pair in (d.get("words") or d.get("examples") or []) for k in ("english","turkish"))
+        return f'''<article class="card {key}" data-type="{key}" data-search="{h(search)}"><a href="{prefix}{d["path"]}"><div class="cardtop">{icon(key)}{label(d)}</div><h3 lang="{d["lang"]}">{h(d["headline"])}</h3><p>{h(d["subtitle"])}</p><div class="cardbottom"><b>{icon("play")}</b>{d["seconds"]} sn</div></a>{bookmark(d)}</article>'''
     cards="".join(card(d) for d in lessons)
-    series_links = " · ".join(f'<a href="{path}">{h(name)}</a>' for path, name, _ in SERIES.values())
-    hero=f'''<section class="hero"><div class="intro"><div class="eyebrow"><i></i> GÜNLÜK İNGİLİZCE</div><h1>Hayatın içinden<br><em>İngilizce.</em></h1><p>Bir ifadeyi dinle, Türkçe karşılığını gör ve kendi cümlende kullan.</p><a class="cta" href="{lessons[0]["path"]}">▶ &nbsp; Son dersi izle</a></div><div class="portrait"><img src="artwork/classroom.webp" width="1080" height="700" alt="English Teacher’ın sınıfında geçen bir İngilizce dersi" fetchpriority="high"><span lang="en">English Teacher</span></div></section>'''
-    buttons = ''.join(f'<button data-kind="{key}" aria-pressed="false">{h(name)}</button>' for key,name in LABELS.items())
-    archive=f'''<section id="dersler"><div class="sectiontitle"><div><div class="eyebrow">VİDEO KÜTÜPHANESİ</div><h2>Ders arşivi</h2></div><span id="count" aria-live="polite">{len(lessons)} ders</span></div><div class="filters" hidden><button data-kind="all" aria-pressed="true">Tümü</button>{buttons}</div><div class="grid">{cards}</div><nav class="series-links" aria-label="Ders serileri">{series_links}</nav></section><script defer src="studio.js"></script>'''
+    series_links = "".join(f'<a href="{path}">{h(name)} {icon("arrow")}</a>' for path, name, _ in SERIES.values())
+    hero=f'''<section class="hero"><img src="artwork/classroom.webp" width="1080" height="700" alt="" fetchpriority="high"><div class="intro"><div class="eyebrow">{icon("sound")} GÜNLÜK VİDEO DERSLERİ</div><h1>Hayatın içinden<br><em>İngilizce.<svg viewBox="0 0 300 16" aria-hidden="true"><path d="M3 14Q127 -3 297 9" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg></em></h1><p>Kısa videolarla dinle, Türkçe anlamını öğren <br>ve kendini test et.</p><a class="cta" href="{lessons[0]["path"]}">{icon("play")} Son dersi izle</a><a class="explore" href="#dersler">Dersleri keşfet {icon("arrow")}</a></div></section>'''
+    buttons = ''.join(f'<button data-kind="{key}" aria-pressed="false">{icon(key)}{h(name)}</button>' for key,name in LABELS.items())
+    archive=f'''<section id="dersler"><div class="sectiontitle"><h2>Dersler</h2><span id="count" aria-live="polite">{len(lessons)} ders</span><label hidden class="search">{icon("search")}<input type="search" id="search" aria-label="Türkçe veya İngilizce ara" placeholder="Kelime veya ifade ara…"></label></div><div class="filters" hidden><button data-kind="all" aria-pressed="true">{icon("all")}Tümü</button>{buttons}</div><p hidden id="empty"></p><div class="grid">{cards}</div><button hidden id="more">Daha fazla ders göster</button><nav class="series-links" aria-label="Ders serileri">{series_links}</nav></section>'''
     (OUT/"index.html").write_text(layout("","Günlük İngilizce dersleri, kelimeler ve testler | English Teacher","Türkçe açıklamalı kısa İngilizce videolarla günlük konuşma kalıplarını ve kelimeleri öğren. Sesli A/B soruları ve üç soruluk testlerle kendini dene.",hero+archive,[ORG,{"@type":"WebSite","@id":BASE+"#website","name":"English Teacher","inLanguage":"tr","url":BASE}]))
     ns="http://www.sitemaps.org/schemas/sitemap/0.9"
     vns="http://www.google.com/schemas/sitemap-video/1.1"
@@ -210,7 +227,7 @@ def build():
         crumb, crumb_schema = breadcrumbs([("", "Ana sayfa"), (collection, series_name), (d["path"], d["headline"])])
         body=f"""{crumb}<section class="watch">
 <video controls playsinline preload="metadata" width="1080" height="1920" poster="../../{d['thumb']}" src="../../{d['video']}" aria-label="{h(d['heading'])}"></video>
-<div><div class="eyebrow">{label(d)} · {d['seconds']} sn</div><h1>{h(d['heading'])}</h1>
+<div><div class="eyebrow">{icon(d["kind"])} {label(d)} · {d['seconds']} sn {bookmark(d)}</div><h1>{h(d['heading'])}</h1>
 <p class="trans">{h(d['answer'])}</p>{note}{practice(d,rows)}
 <nav aria-label="İlgili dersler"><h2>İlgili dersler</h2><ul>{more}</ul></nav></div></section>"""
         schema={"@type":"VideoObject","@id":BASE+d["path"]+"#video","inLanguage":["tr","en"],"mainEntityOfPage":BASE+d["path"],"name":d["heading"],"description":desc,"thumbnailUrl":BASE+d["thumb"],"uploadDate":d["date"],"duration":f'PT{d["seconds"]}S',"contentUrl":BASE+d["video"],"url":BASE+d["path"],"publisher":ORG}
