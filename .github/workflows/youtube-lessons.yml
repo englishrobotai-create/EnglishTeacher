@@ -14,8 +14,8 @@ on:
         type: string
       hour:
         type: choice
-        options: [both, '16', '19']
-        default: both
+        options: [all, '13', '16', '19', both]
+        default: all
   schedule:
     - cron: '25 20 * * *'
 
@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        hour: [16, 19]
+        hour: [13, 16, 19]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
@@ -57,9 +57,11 @@ jobs:
             mode=verify
             day=$(date -u --date='1225 minutes ago' +%F)
           fi
-          if [[ -n "$MANUAL_HOUR" && "$MANUAL_HOUR" != both && "$MANUAL_HOUR" != "$HOUR" ]]; then exit 0; fi
-          if [[ "$mode" == check && "$MANUAL_HOUR" == both && "$HOUR" == 19 ]]; then exit 0; fi
+          if [[ "$MANUAL_HOUR" == both && "$HOUR" == 13 ]]; then exit 0; fi
+          if [[ -n "$MANUAL_HOUR" && "$MANUAL_HOUR" != all && "$MANUAL_HOUR" != both && "$MANUAL_HOUR" != "$HOUR" ]]; then exit 0; fi
+          if [[ "$mode" == check && ( "$MANUAL_HOUR" == both || "$MANUAL_HOUR" == all ) && "$HOUR" != 16 ]]; then exit 0; fi
           if [[ "$day" < 2026-12-18 && "$mode" != check ]]; then exit 0; fi
+          if [[ "$HOUR" == 13 && "$day" < 2026-12-28 && "$mode" != check ]]; then exit 0; fi
           if [[ "$mode" == schedule ]]; then
             if [[ "$(sed -n '1p' "$marker" | tr -d '\r')" != "$day" ]]; then
               echo "Waiting for the $HOUR.00 ready marker for $day"

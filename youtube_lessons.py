@@ -1,4 +1,4 @@
-"""Schedule and verify the 10.00, 16.00, 19.00 and 20.00 English Teacher Shorts on YouTube."""
+"""Schedule and verify the 10.00, 13.00, 16.00, 19.00 and 20.00 English Teacher Shorts on YouTube."""
 import argparse
 from datetime import date, datetime, timedelta, timezone
 import hashlib
@@ -39,11 +39,11 @@ def find_lesson(api, channel, day, hour, title):
                     continue
                 if marker in snippet.get("tags", []):
                     matches.append(video)
-                elif hour == 10 and any(
+                elif hour in (10, 13) and any(
                     stamp and parse_due(stamp) == due_at(day, hour)
                     for stamp in (video["status"].get("publishAt"), snippet.get("publishedAt"))
                 ):
-                    raise ValueError("10.00 için başka bir video var. Yeniden yükleme yapılmadı.")
+                    raise ValueError(f"{hour}.00 için başka bir video var. Yeniden yükleme yapılmadı.")
                 elif snippet["title"].strip() == title.strip():
                     stamps = [video["status"].get("publishAt"), snippet.get("publishedAt")]
                     if any(s and parse_due(s).astimezone(ISTANBUL).date() == day for s in stamps):
@@ -108,7 +108,8 @@ def output(name, value):
 def process(api, channel, day, hour, mode):
     if hour == 10 and mode in {"inspect", "upload"} and day != datetime.now(ISTANBUL).date():
         raise ValueError("A/B kartı yalnızca bugün için planlanabilir.")
-    lesson, path = load_lesson(day, hour)
+    # Vocabulary files retain their legacy -17 suffix. Scheduling uses 13:00 Istanbul.
+    lesson, path = load_lesson(day, 17 if hour == 13 else hour)
     digest = "sha256-" + hashlib.sha256(path.read_bytes()).hexdigest()
     video = find_lesson(api, channel, day, hour, lesson["youtube_title"])
     if video is None:
@@ -149,10 +150,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=("check", "inspect", "upload", "verify"))
     parser.add_argument("--date", type=date.fromisoformat)
-    parser.add_argument("--hour", type=int, choices=(10, 16, 19, 20))
+    parser.add_argument("--hour", type=int, choices=(10, 13, 16, 19, 20))
     args = parser.parse_args()
     if args.mode != "check" and (not args.date or args.date < FACEBOOK_START or not args.hour):
-        parser.error("Yeni yayın düzenine ait bir tarih ile 10, 16, 19 ya da 20 saatini seçin.")
+        parser.error("Yeni yayın düzenine ait bir tarih ile 10, 13, 16, 19 ya da 20 saatini seçin.")
     credentials, expected = channel_credentials()
     with build("youtube", "v3", credentials=credentials, cache_discovery=False) as api:
         channel = channel_info(api, expected)
