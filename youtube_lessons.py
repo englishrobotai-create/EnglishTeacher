@@ -39,7 +39,7 @@ def find_lesson(api, channel, day, hour, title):
                     continue
                 if marker in snippet.get("tags", []):
                     matches.append(video)
-                elif hour in (10, 13) and any(
+                elif hour in (10, 13, 16) and any(
                     stamp and parse_due(stamp) == due_at(day, hour)
                     for stamp in (video["status"].get("publishAt"), snippet.get("publishedAt"))
                 ):

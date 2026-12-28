@@ -296,6 +296,9 @@ def upload(video, day, hour):
 
 def slot_time(day, hour):
     if hour == WEBCAM_HOUR:
+        # One approved make-up slot. Preserve the original date and file IDs.
+        if day == date(2026, 12, 28):
+            return clock(19, 30)
         return clock(hour)
     if day >= date(2026, 12, 9):
         # Keep existing lesson file IDs while changing their publication times.
@@ -459,8 +462,8 @@ def plan(day, hour, lesson, video, organizations, mode):
                     or Path(unquote(urlsplit(lesson_source(post)).path)).name == video.name
                 )
             ]
-            if hour == 10 and elsewhere:
-                raise RuntimeError("A/B videosu başka bir saatte kayıtlı. Gönderi taşınmadı.")
+            if hour in (10, WEBCAM_HOUR) and elsewhere:
+                raise RuntimeError("Video başka bir saatte kayıtlı. Gönderi taşınmadı.")
             if hour == 20 and day >= QUIZ_START and elsewhere:
                 raise RuntimeError("Test başka bir saatte kayıtlı. Gönderi taşınmadı.")
             if len(elsewhere) > 1 or (elsewhere and records):
