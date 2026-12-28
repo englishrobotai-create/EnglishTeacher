@@ -54,7 +54,7 @@ jobs:
                       # One-off test already confirmed separately at 21:00.
                       posts = [p for p in posts if not (lessons.parse_due(p['dueAt']).astimezone(ISTANBUL).strftime('%H:%M') == '21:00' and p['text'] == json.loads(quiz.with_suffix('.json').read_text())['captions'][service])]
                   morning = Path('morning-ab') / f'{day}-10'
-                  if service in lessons.AB_SERVICES and morning.with_suffix('.json').is_file():
+                  if service in lessons.ab_services(day) and morning.with_suffix('.json').is_file():
                       if (day < today or datetime.now(ISTANBUL).hour >= 10 or any(
                           lessons.parse_due(p['dueAt']) == lessons.due_at(day,10) for p in posts)):
                           hours = (*hours, 10)
@@ -68,7 +68,10 @@ jobs:
                       if hour == 10:
                           base = morning
                       if base.with_suffix('.json').is_file():
-                          expected[lessons.slot_time(day, hour)] = (base, json.loads(base.with_suffix('.json').read_text()))
+                          data = json.loads(base.with_suffix('.json').read_text())
+                          if hour == 10:
+                              lessons.ab_captions(day, data)
+                          expected[lessons.slot_time(day, hour)] = (base, data)
                   ready = day < today or Path('lessons/ready.txt').read_text().strip() == str(day)
                   if ready and (len(expected) != len(hours) or len(posts) != len(hours)):
                       errors.append((str(day), service, 'unexpected lesson or post count'))

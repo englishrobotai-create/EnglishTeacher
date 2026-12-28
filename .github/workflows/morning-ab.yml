@@ -84,7 +84,7 @@ jobs:
             echo "$RUNNER_TEMP/probe" >> "$GITHUB_PATH"
           fi
           python -m pip install 'cloudinary>=1.44,<2' 'requests>=2.32,<3'
-      - name: Schedule or verify Facebook Reels and TikTok only
+      - name: Schedule or verify Instagram Reels, Facebook Reels and TikTok
         env:
           CLOUDINARY_URL: ${{ secrets.CLOUDINARY_URL }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}

@@ -135,8 +135,21 @@ AB_START = date(2026, 12, 28)
 AB_SERVICES = frozenset({"facebook", "tiktok"})
 
 
+IG_AB_START = date(2026, 12, 29)
+
+
+def ab_services(day):
+    return AB_SERVICES | {"instagram"} if day >= IG_AB_START else AB_SERVICES
+
+
+def ab_captions(day, data):
+    if day >= IG_AB_START:
+        data["captions"]["instagram"] = data["captions"]["facebook"]
+    return data
+
+
 def load_ab_card(day):
-    """One passive video, with the answer in the post text on all three channels."""
+    """One passive video, with the answer in the post text on all active channels."""
     if day < AB_START:
         raise ValueError("A/B yayın başlangıcı öncesi.")
     path = ROOT / "morning-ab" / f"{day}-10.json"
@@ -180,7 +193,7 @@ def load_ab_card(day):
         if (sum(start <= t < start + .43 for t in active) < 6
                 or sum(start + .8 <= t < start + 2.94 for t in active) < 18):
             raise ValueError(f"{label} şıkkı için harf veya cümle sesi yetersiz.")
-    return data, video
+    return ab_captions(day, data), video
 
 
 def load_lesson(day, hour):
@@ -425,8 +438,8 @@ def ab_media_hash(source):
 
 
 def plan(day, hour, lesson, video, organizations, mode):
-    if hour == 10 and not set(organizations) <= AB_SERVICES:
-        raise ValueError("A/B kartı yalnız Facebook ve TikTok Buffer kanallarına gönderilebilir.")
+    if hour == 10 and not set(organizations) <= ab_services(day):
+        raise ValueError("Bu tarihte A/B kartı için geçersiz kanal.")
     url = None
     errors = []
     for service, organization in organizations.items():
@@ -544,7 +557,7 @@ def main():
             raise RuntimeError("Geçişten önceki gün için yeni gönderi oluşturulamaz.")
     expected = set(CHANNELS) if day >= FACEBOOK_START else {"instagram", "tiktok"}
     if args.hour == 10:
-        expected = AB_SERVICES
+        expected = ab_services(day)
         organizations = {k: v for k, v in organizations.items() if k in expected}
     if args.mode == "cover":
         expected = PROFILE_COVER_SERVICES
