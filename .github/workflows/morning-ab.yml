@@ -2,7 +2,7 @@ name: Daily English A or B at 10.00
 on:
   push:
     branches: [main]
-    paths: ['morning-ab/start.txt']
+    paths: ['.github/workflows/morning-ab.yml']
   workflow_dispatch:
     inputs:
       mode:
@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validate:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     outputs:
@@ -170,3 +170,71 @@ jobs:
           DAY: ${{ needs.validate.outputs.day }}
           SLOT_RESERVED: ${{ needs.validate.outputs.day }}-10
         run: python youtube_lessons.py upload --date "$DAY" --hour "$HOUR"
+
+  recover-ig:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.head_commit.message == 'Recover missing Instagram morning Reel for 2026-12-29 only'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: morning-ab
+      - name: Install dependencies
+        run: |
+          if ! command -v ffprobe >/dev/null; then
+            echo 'ffmpeg-binaries==1.1.0 --hash=sha256:b8a6d67f5895a8a105e25746db3bb3a4d6b76629cde22814f9866fd9af76a399' > "$RUNNER_TEMP/ffprobe-requirement.txt"
+            python -m pip download --only-binary=:all: --no-deps --require-hashes -r "$RUNNER_TEMP/ffprobe-requirement.txt" -d "$RUNNER_TEMP"
+            mkdir -p "$RUNNER_TEMP/probe"
+            unzip -p "$RUNNER_TEMP"/ffmpeg_binaries-*.whl ffmpeg/binaries/ffprobe > "$RUNNER_TEMP/probe/ffprobe"
+            chmod +x "$RUNNER_TEMP/probe/ffprobe"
+            echo "$RUNNER_TEMP/probe" >> "$GITHUB_PATH"
+          fi
+          python -m pip install 'cloudinary>=1.44,<2' 'requests>=2.32,<3'
+      - name: Check Instagram and share only if missing
+        env:
+          CLOUDINARY_URL: ${{ secrets.CLOUDINARY_URL }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+        run: |
+          python - <<'PY'
+          import time
+          import publish_lessons as p
+          day=p.date(2026,12,29)
+          def guard():
+              now=p.datetime.now(p.ISTANBUL)
+              if now.date()!=day or now.hour!=10:
+                  raise SystemExit("Outside recovery window")
+          guard()
+          lesson,video=p.load_lesson(day,10)
+          assert lesson['sha256']=='7e9a0bae5bacb3b69fa8cb05546fc2dfce1765d8734efc223c61bfa0d40fad0a'
+          service='instagram'
+          org=p.verified_channels(log_profiles=True,partial=True)[service]
+          caption=lesson['captions'][service]
+          def scan():
+              rows=list(p.day_posts(service,org,day,mode='status'))
+              return [r for r in rows if p.parse_due(r['dueAt']).astimezone(p.ISTANBUL).hour==10 or (r.get('text') or '').strip()==caption.strip() or str(day)+'-10' in p.lesson_source(r)]
+          rows=scan()
+          if not rows:
+              url=p.upload(video,day,10)
+              assert p.ab_media_hash(url)==lesson['sha256']
+              guard()
+              if scan(): raise SystemExit("Concurrent record. No new post.")
+              payload=dict(channelId=p.CHANNELS[service],text=caption,assets=[{'video':{'url':url}}],schedulingType='automatic',mode='shareNow',metadata={'instagram':{'type':'reel','shouldShareToFeed':True}})
+              result=p.buffer(p.MUTATION,{'input':payload})['createPost']
+              if not result.get('post'): raise SystemExit(result.get('message','Unknown outcome'))
+              print('Accepted',result['post']['id'],flush=True)
+          else:
+              print('Existing record, no new submission',flush=True)
+          for _ in range(25):
+              rows=scan()
+              if len(rows)>1: raise SystemExit("Multiple records")
+              if rows:
+                  r=rows[0]
+                  print(r['status'],r.get('externalLink'),flush=True)
+                  if r['status']=='sent':
+                      assert r['text'].strip()==caption.strip() and p.ab_media_hash(p.lesson_source(r))==lesson['sha256']
+                      break
+                  if r['status']=='error': raise SystemExit('Buffer error')
+              time.sleep(10)
+          else: raise SystemExit("Unconfirmed")
+          PY
