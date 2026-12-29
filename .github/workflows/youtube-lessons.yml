@@ -57,6 +57,8 @@ jobs:
             mode=verify
             day=$(date -u --date='1225 minutes ago' +%F)
           fi
+          # The 13.00 vocabulary lesson is scheduled through Buffer.
+          if [[ "$HOUR" == 13 && ( "$GITHUB_EVENT_NAME" != workflow_dispatch || "$mode" != verify ) ]]; then exit 0; fi
           if [[ "$MANUAL_HOUR" == both && "$HOUR" == 13 ]]; then exit 0; fi
           if [[ -n "$MANUAL_HOUR" && "$MANUAL_HOUR" != all && "$MANUAL_HOUR" != both && "$MANUAL_HOUR" != "$HOUR" ]]; then exit 0; fi
           if [[ "$mode" == check && ( "$MANUAL_HOUR" == both || "$MANUAL_HOUR" == all ) && "$HOUR" != 16 ]]; then exit 0; fi
