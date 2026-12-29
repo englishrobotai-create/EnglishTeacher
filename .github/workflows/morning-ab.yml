@@ -11,6 +11,9 @@ on:
         default: validate
   schedule:
     - cron: '17 2 * * *'
+    # Retry missing slots at 07:43 and 09:11 Istanbul. Existing posts are checked first.
+    - cron: '43 4 * * *'
+    - cron: '11 6 * * *'
     - cron: '37 8 * * *'
 permissions:
   contents: read
@@ -55,7 +58,10 @@ jobs:
           fi
           if [[ "$CRON" == '37 8 * * *' ]]; then MODE=verify; fi
           if [[ "$MODE" == schedule ]]; then
-            [[ $(date -d "$day 10:00" +%s) -gt $(($(date +%s)+300)) ]]
+            if [[ $(date -d "$day 10:00" +%s) -le $(($(date +%s)+300)) ]]; then
+              echo "Planning window closed. Checking existing posts only."
+              MODE=verify
+            fi
           fi
           python publish_lessons.py validate --date "$day" --hour 10
           echo "day=$day" >> "$GITHUB_OUTPUT"
