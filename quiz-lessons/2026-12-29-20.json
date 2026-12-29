@@ -1,0 +1,75 @@
+{
+  "phrase": "get",
+  "translation": "Almak, inmek, kendini kaptırmak",
+  "captions": {
+    "instagram": "“Mesajımı aldın mı?” İngilizcede nasıl sorulur? Get ile üç kısa soruyu çöz. Sonuncuda kendini müziğe kaptıran birini düşün. #İngilizceTesti #Günlükİngilizce",
+    "tiktok": "Get her zaman “almak” mı demek? Her soru için 6 saniyen var. 3’te kaç yaptın? #İngilizce #Get",
+    "facebook": "Mesaj almak, otobüsten inmek ve kendini kaptırmak… Üçünü de get ile söyleyebilir misin? Bir arkadaşınla yarış.",
+    "youtube": "A2’den B2’ye üç soruda get fiilinin farklı kullanımlarını öğren. Doğru cevapları dinle ve sesli tekrar et. #İngilizceTesti #Shorts"
+  },
+  "youtube_title": "Mesajımı aldın mı? | Get ile 3 soruluk İngilizce testi #Shorts",
+  "cover_offset_ms": 400,
+  "examples": [
+    {
+      "english": "Did you get my text?",
+      "turkish": "Mesajımı aldın mı?"
+    },
+    {
+      "english": "I got off the bus.",
+      "turkish": "Otobüsten indim."
+    },
+    {
+      "english": "I got carried away.",
+      "turkish": "Kendimi kaptırdım."
+    }
+  ],
+  "questions": [
+    [
+      "A2",
+      "Kolay",
+      [
+        "Mesajımı",
+        "aldın mı?"
+      ],
+      [
+        "Did you send my text?",
+        "Did you read my text?",
+        "Did you get my text?"
+      ],
+      2,
+      "get a text",
+      "mesaj almak"
+    ],
+    [
+      "B1",
+      "Orta",
+      [
+        "Otobüsten indim."
+      ],
+      [
+        "I got off the bus.",
+        "I got on the bus.",
+        "I got to the bus."
+      ],
+      0,
+      "get off the bus",
+      "otobüsten inmek"
+    ],
+    [
+      "B2",
+      "Zor",
+      [
+        "Kendimi",
+        "kaptırdım."
+      ],
+      [
+        "I got cold feet.",
+        "I got carried away.",
+        "I got the hang of it."
+      ],
+      1,
+      "get carried away",
+      "kendini kaptırmak"
+    ]
+  ]
+}
