@@ -1,0 +1,75 @@
+{
+  "phrase": "run",
+  "translation": "Koşmak, bir şeyi tüketmek, adım adım anlatmak",
+  "captions": {
+    "instagram": "Süt bittiğinde de “run” kullanabileceğini biliyor muydun? Üç soruda kendini dene. Her soru için 6 saniyen var. #İngilizceTesti #Günlükİngilizce",
+    "tiktok": "Koşmak kolay, peki “Sütümüz bitti” nasıl söylenir? 3’te kaç yaptın? #İngilizce #MiniTest",
+    "facebook": "Bir yarış, boş bir süt kutusu ve adım adım bir açıklama… Üçünde de aynı İngilizce fiil var. A2’den B2’ye ilerleyen bu testi bir arkadaşınla çöz.",
+    "youtube": "Run, run out of ve run someone through something arasındaki farkı üç soruda keşfet. Doğru cevabı duyunca sen de sesli tekrar et. #Shorts #İngilizceTesti"
+  },
+  "youtube_title": "Run sadece koşmak mı? | 3 soruluk İngilizce testi #Shorts",
+  "cover_offset_ms": 400,
+  "examples": [
+    {
+      "english": "Can you run fast?",
+      "turkish": "Hızlı koşabilir misin?"
+    },
+    {
+      "english": "We ran out of milk.",
+      "turkish": "Sütümüz bitti."
+    },
+    {
+      "english": "Run me through it.",
+      "turkish": "Bana adım adım anlat."
+    }
+  ],
+  "questions": [
+    [
+      "A2",
+      "Kolay",
+      [
+        "Hızlı koşabilir",
+        "misin?"
+      ],
+      [
+        "Can you walk fast?",
+        "Can you run fast?",
+        "Can you swim fast?"
+      ],
+      1,
+      "run fast",
+      "hızlı koşmak"
+    ],
+    [
+      "B1",
+      "Orta",
+      [
+        "Sütümüz bitti."
+      ],
+      [
+        "We spilled the milk.",
+        "We ran out of time.",
+        "We ran out of milk."
+      ],
+      2,
+      "run out of milk",
+      "sütü kalmamak"
+    ],
+    [
+      "B2",
+      "Zor",
+      [
+        "Bana adım adım",
+        "anlat."
+      ],
+      [
+        "Run me through it.",
+        "Run it by me.",
+        "Run it past him."
+      ],
+      0,
+      "run me through it",
+      "bana adım adım anlat"
+    ]
+  ]
+}
