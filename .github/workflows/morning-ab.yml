@@ -10,6 +10,9 @@ on:
         options: [validate, schedule, verify]
         default: validate
   schedule:
+    # Istanbul 00:07 and 01:39 leave room for delayed GitHub runners.
+    - cron: '7 21 * * *'
+    - cron: '39 22 * * *'
     - cron: '17 2 * * *'
     # Retry missing slots at 07:43 and 09:11 Istanbul. Existing posts are checked first.
     - cron: '43 4 * * *'
