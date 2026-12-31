@@ -1,0 +1,43 @@
+name: Daily English cross-platform receipts
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/daily-receipts.yml','receipts/request.txt']
+  workflow_dispatch:
+  schedule:
+    - cron: '30 18 * * *'
+permissions:
+  contents: read
+jobs:
+  receipts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install requests google-api-python-client google-auth-oauthlib
+      - env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          YOUTUBE_PILOT_OAUTH: ${{ secrets.YOUTUBE_PILOT_OAUTH }}
+        run: |
+          python - <<'PY'
+          import publish_lessons as p, youtube_lessons as y
+          from datetime import datetime,timedelta
+          now=datetime.now(p.ISTANBUL)
+          p.POSTS=p.POSTS.replace("assets { source }","sentAt externalLink assets { source }")
+          for service,org in p.verified_channels(partial=True).items():
+              for offset in [2,1,0]:
+                  for r in p.day_posts(service,org,now.date()-timedelta(days=offset)):
+                      t=p.parse_due(r['dueAt']).astimezone(p.ISTANBUL)
+                      print('RECEIPT',service,t.strftime('%m-%d %H:%M'),r['status'],r['externalLink'] if r['status']=='sent' else '-',r['text'][:36].replace('\n',' '),flush=True)
+          credentials, expected=y.channel_credentials()
+          api=y.build('youtube','v3',credentials=credentials,cache_discovery=False)
+          ch=y.channel_info(api,expected)
+          ids=[i['contentDetails']['videoId'] for i in api.playlistItems().list(part='contentDetails',playlistId=ch['contentDetails']['relatedPlaylists']['uploads'],maxResults=40).execute()['items']]
+          for v in api.videos().list(part='snippet,status',id=','.join(ids)).execute()['items']:
+              s=v['status']
+              t=p.parse_due(s.get('publishAt') or v['snippet']['publishedAt']).astimezone(p.ISTANBUL)
+              if t.date()>=now.date()-timedelta(days=2) and (s['privacyStatus']=='public' or s.get('publishAt')):
+                  print('RECEIPT youtube',t.strftime('%m-%d %H:%M'),s['privacyStatus'],v['id'] if s['privacyStatus']=='public' else '-',v['snippet']['title'][:38])
+          PY
