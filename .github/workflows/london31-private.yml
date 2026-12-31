@@ -1,0 +1,25 @@
+name: Prepare private London 31 second revision
+on:
+  push:
+    branches: [main]
+    paths: ['london31_private.py']
+permissions:
+  contents: read
+concurrency: london-cover-2027
+jobs:
+  covers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*.py
+            /special/london-2027-31.mp4
+            /london31_private.py
+          sparse-checkout-cone-mode: false
+      - run: python -m pip install requests google-auth-oauthlib google-api-python-client
+      - run: python -u london31_private.py
+        env:
+          YOUTUBE_PILOT_OAUTH: ${{ secrets.YOUTUBE_PILOT_OAUTH }}
