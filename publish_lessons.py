@@ -548,8 +548,8 @@ def main():
         day_hours = (*day_hours, 20)
     if args.hour == 10 and day >= AB_START:
         day_hours = (10,)
-        if args.mode == "publish" and day != today:
-            parser.error("A/B kartı yalnızca bugün için planlanabilir.")
+        if args.mode == "publish" and day not in (today, today + timedelta(days=1)):
+            parser.error("A/B kartı yalnızca bugün veya yarın için planlanabilir.")
     if args.hour and args.hour not in day_hours:
         parser.error("Seçilen saat bu tarihin yayın planında yok.")
     hours = (args.hour,) if args.hour else day_hours
@@ -594,4 +594,3 @@ if __name__ == "__main__":
         main()
     except (RuntimeError, ValueError, OSError) as error:
         raise SystemExit(str(error)) from None
-

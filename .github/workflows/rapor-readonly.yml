@@ -147,7 +147,8 @@ jobs:
                   caption = captions.get(service) or (captions.get("instagram") if service == "facebook" else None)
                   buffer_audit(title, "video", prod, service, due, caption, buffer_rows.get(service))
               if slot == 17:
-                  continue
+                  if day < date(2026,12,31): continue
+                  slot = 13
               args = (title, "video", prod, "youtube", due)
               try:
                   if not api or not lesson or not path.with_suffix(".mp4").is_file():

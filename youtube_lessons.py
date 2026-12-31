@@ -106,8 +106,8 @@ def output(name, value):
 
 
 def process(api, channel, day, hour, mode):
-    if hour == 10 and mode in {"inspect", "upload"} and day != datetime.now(ISTANBUL).date():
-        raise ValueError("A/B kartı yalnızca bugün için planlanabilir.")
+    if hour == 10 and mode in {"inspect", "upload"} and (day - datetime.now(ISTANBUL).date()).days not in (0, 1):
+        raise ValueError("A/B kartı yalnızca bugün veya yarın için planlanabilir.")
     # Vocabulary files retain their legacy -17 suffix. Scheduling uses 13:00 Istanbul.
     lesson, path = load_lesson(day, 17 if hour == 13 else hour)
     digest = "sha256-" + hashlib.sha256(path.read_bytes()).hexdigest()

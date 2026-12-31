@@ -10,6 +10,9 @@ on:
         options: [validate, schedule, verify]
         default: validate
   schedule:
+    # Reserve tomorrow’s 10:00 slot before the overnight scheduling window.
+    - cron: '17 15 * * *'
+    - cron: '47 17 * * *'
     # Istanbul 00:07 and 01:39 leave room for delayed GitHub runners.
     - cron: '7 21 * * *'
     - cron: '39 22 * * *'
@@ -57,7 +60,11 @@ jobs:
           export TZ=Europe/Istanbul
           day=$(date +%F)
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            [[ "$(cat morning-ab/start.txt)" == "$day" ]]
+            requested=$(cat morning-ab/start.txt)
+            [[ "$requested" == "$day" || "$requested" == "$(date -d tomorrow +%F)" ]]
+            day=$requested
+          elif [[ "$CRON" == "17 15 * * *" || "$CRON" == "47 17 * * *" ]]; then
+            if (( 10#$(date +%H) >= 10 )); then day=$(date -d tomorrow +%F); fi
           fi
           if [[ "$CRON" == '37 8 * * *' ]]; then MODE=verify; fi
           if [[ "$MODE" == schedule ]]; then
