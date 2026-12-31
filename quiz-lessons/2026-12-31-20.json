@@ -1,0 +1,75 @@
+{
+  "phrase": "stay",
+  "translation": "Uyanık kalmak, iletişimde kalmak, bir işe karışmamak",
+  "captions": {
+    "instagram": "Bu gece geç mi yatacaksın? 🌙 “Stay” ile üç günlük ifadeyi dene. Her soru için 6 saniyen var. #İngilizceTesti #Günlükİngilizce",
+    "tiktok": "Stay up mı, wake up mı? 🌙 Üç soruda İngilizceni dene. #İngilizce #MiniTest",
+    "facebook": "Geç yatmaktan bir arkadaşınla haberleşmeye kadar üç farklı durumda “stay” nasıl kullanılır? A2’den B2’ye ilerleyen bu kısa testte cevabını seç ve telaffuzu dinle.",
+    "youtube": "Stay up, stay in touch ve stay out of it ne demek? Üç kısa örnekle kendini dene. Yeşil cevabı görünce sesli tekrar et. #Shorts #İngilizce"
+  },
+  "youtube_title": "Geç mi yatacaksın? | 3 soruda Stay #Shorts",
+  "cover_offset_ms": 400,
+  "examples": [
+    {
+      "english": "Will you stay up late?",
+      "turkish": "Geç mi yatacaksın?"
+    },
+    {
+      "english": "Let’s stay in touch.",
+      "turkish": "Haberleşelim."
+    },
+    {
+      "english": "Stay out of it.",
+      "turkish": "Bu işe karışma."
+    }
+  ],
+  "questions": [
+    [
+      "A2",
+      "Kolay",
+      [
+        "Geç mi",
+        "yatacaksın?"
+      ],
+      [
+        "Will you wake up late?",
+        "Will you stay up late?",
+        "Will you get up late?"
+      ],
+      1,
+      "stay up late",
+      "geç saate kadar oturmak"
+    ],
+    [
+      "B1",
+      "Orta",
+      [
+        "Haberleşelim."
+      ],
+      [
+        "Let’s stay here.",
+        "Let’s stay calm.",
+        "Let’s stay in touch."
+      ],
+      2,
+      "stay in touch",
+      "iletişimde kalmak"
+    ],
+    [
+      "B2",
+      "Zor",
+      [
+        "Bu işe",
+        "karışma."
+      ],
+      [
+        "Stay out of it.",
+        "Stay on top of it.",
+        "Stay with it."
+      ],
+      0,
+      "stay out of it",
+      "bir işe karışmamak"
+    ]
+  ]
+}
