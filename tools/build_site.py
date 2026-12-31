@@ -201,8 +201,8 @@ def build():
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "index.html").write_text(layout(path, title + " | English Teacher", desc, body, [schema, crumb_schema]))
         add_url(path)
-    for slug, (title, desc, content) in PAGES.items():
-        path = f"yasal/{slug}/"
+    for legal_slug, (title, desc, content) in PAGES.items():
+        path = f"yasal/{legal_slug}/"
         page = f'<article class="legal"><a class="back" href="../../">← Ana sayfa</a><h1>{h(title)}</h1><p class="date">Son güncelleme · 7 Aralık 2026</p>{content}</article>'
         schema = {"@type": "WebPage", "name": title, "url": BASE + path, "inLanguage": "tr"}
         folder = OUT / path
