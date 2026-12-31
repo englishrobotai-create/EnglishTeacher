@@ -2,7 +2,7 @@ name: English Teacher YouTube Shorts
 on:
   push:
     branches: [main]
-    paths: ['lessons/ready.txt', 'webcam-lessons/ready.txt']
+    paths: ['lessons/ready.txt', 'webcam-lessons/ready.txt', 'receipts/vocabulary-20261231.txt']
   workflow_dispatch:
     inputs:
       mode:
@@ -44,6 +44,7 @@ jobs:
       - name: Select the prepared lesson
         id: slot
         env:
+          VOCAB_ONLY: ${{ github.event.head_commit.message }}
           MANUAL_MODE: ${{ inputs.mode }}
           MANUAL_DATE: ${{ inputs.date }}
           MANUAL_HOUR: ${{ inputs.hour }}
@@ -51,14 +52,14 @@ jobs:
           set -euo pipefail
           day=${MANUAL_DATE:-$(TZ=Europe/Istanbul date +%F)}
           mode=${MANUAL_MODE:-schedule}
+          if [[ "$GITHUB_EVENT_NAME" == push && "${{ github.sha }}" != "" && "$HOUR" != 13 && "$VOCAB_ONLY" == "Restore verified vocabulary Shorts at 13:00 for all-platform delivery" ]]; then exit 0; fi
           marker=lessons/ready.txt
           if [[ "$HOUR" == 16 ]]; then marker=webcam-lessons/ready.txt; fi
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             mode=verify
             day=$(date -u --date='1225 minutes ago' +%F)
           fi
-          # The 13.00 vocabulary lesson is scheduled through Buffer.
-          if [[ "$HOUR" == 13 && ( "$GITHUB_EVENT_NAME" != workflow_dispatch || "$mode" != verify ) ]]; then exit 0; fi
+          # The same ready marker schedules 13:00 vocabulary and 19:00 phrases on YouTube.
           if [[ "$MANUAL_HOUR" == both && "$HOUR" == 13 ]]; then exit 0; fi
           if [[ -n "$MANUAL_HOUR" && "$MANUAL_HOUR" != all && "$MANUAL_HOUR" != both && "$MANUAL_HOUR" != "$HOUR" ]]; then exit 0; fi
           if [[ "$mode" == check && ( "$MANUAL_HOUR" == both || "$MANUAL_HOUR" == all ) && "$HOUR" != 16 ]]; then exit 0; fi
