@@ -1,0 +1,24 @@
+name: Verify London celebration covers
+on:
+  push:
+    branches: [main]
+    paths: ['special/london-2027-cover.mp4']
+permissions:
+  contents: read
+concurrency: london-cover-2027
+jobs:
+  covers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /publish_lessons.py
+            /london_cover.py
+          sparse-checkout-cone-mode: false
+      - run: python -m pip install requests
+      - run: python -u london_cover.py
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
