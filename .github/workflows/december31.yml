@@ -1,0 +1,27 @@
+name: Daily English December 31 special and missing channels
+on:
+  push:
+    branches: [main]
+    paths: ['special/2026-12-31-21.mp4']
+permissions:
+  contents: read
+concurrency: english-dec31-deliveries
+jobs:
+  schedule:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python -m pip install requests cloudinary google-api-python-client google-auth-oauthlib
+          if ! command -v ffprobe; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - run: python -u december31.py
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          CLOUDINARY_URL: ${{ secrets.CLOUDINARY_URL }}
+          YOUTUBE_PILOT_OAUTH: ${{ secrets.YOUTUBE_PILOT_OAUTH }}
