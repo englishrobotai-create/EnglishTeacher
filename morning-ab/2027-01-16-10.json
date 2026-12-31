@@ -1,0 +1,25 @@
+{
+  "day": "2027-01-16",
+  "phrase": "This jacket fits me perfectly.",
+  "translation": "Bu ceket bedenime tam oluyor.",
+  "choices": [
+    "A) This jacket fits me perfectly.",
+    "B) This jacket suits me perfectly."
+  ],
+  "key": "A",
+  "explanation": "“Fit” bedenin uygun olduğunu, “suit” ise ceketin sana yakıştığını anlatır.",
+  "youtube_title": "A mı B mi? “Bu ceket bedenime tam oluyor.” İngilizce nasıl söylenir? #Shorts",
+  "captions": {
+    "facebook": "“Bu ceket bedenime tam oluyor.” İngilizce nasıl söylenir?\n\nA) This jacket fits me perfectly.\nB) This jacket suits me perfectly.\n\n✅ Doğru cevap A.\n“Fit” bedenin uygun olduğunu, “suit” ise ceketin sana yakıştığını anlatır.\n\n#Günlükİngilizce #İngilizceÖğren",
+    "tiktok": "“Bu ceket bedenime tam oluyor.” İngilizce nasıl söylenir?\n\nA) This jacket fits me perfectly.\nB) This jacket suits me perfectly.\n\n✅ Doğru cevap A.\n“Fit” bedenin uygun olduğunu, “suit” ise ceketin sana yakıştığını anlatır.\n\n#İngilizce #İngilizceÖğren #LearnEnglish",
+    "youtube": "“Bu ceket bedenime tam oluyor.” İngilizce nasıl söylenir?\n\nA) This jacket fits me perfectly.\nB) This jacket suits me perfectly.\n\n✅ Doğru cevap A.\n“Fit” bedenin uygun olduğunu, “suit” ise ceketin sana yakıştığını anlatır.\n\n#Shorts #İngilizce"
+  },
+  "sha256": "f796860c374a9bd256a4788ae0a9d98db5d1eee705e7a1aacfc3464283cb4aa7",
+  "narration": {
+    "version": "en-AB-v1",
+    "choices": [
+      "A) This jacket fits me perfectly.",
+      "B) This jacket suits me perfectly."
+    ]
+  }
+}
