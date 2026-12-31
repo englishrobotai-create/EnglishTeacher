@@ -12,7 +12,7 @@ errors=[]
 def run(day,slot,hr,minute,services):
     due=now().replace(hour=hr,minute=minute,second=0,microsecond=0).astimezone(timezone.utc)
     if slot==21:
-        path=Path("special/2026-12-31-21.mp4")
+        path=p.ROOT / Path("special/2026-12-31-21.mp4")
         assert hashlib.sha256(path.read_bytes()).hexdigest()=='e971ca3364419ce25cc338e17c80e78333ea975a76a0209df037427a408128e0'
         lesson=dict(youtube_title="Happy New Year from London! ✨ Londra’dan mutlu yıllar | 2027 #Shorts",captions=dict.fromkeys([*p.CHANNELS,'youtube'],text))
     else:
@@ -48,7 +48,13 @@ def run(day,slot,hr,minute,services):
                 for d in {day,today,today-timedelta(days=1)}:
                     for post in p.day_posts(service,org,d):
                         if post['text'].strip()==caption.strip() or path.name in p.lesson_source(post) or p.parse_due(post['dueAt']) in (due,p.due_at(day,slot)): raise ValueError('occupied')
-                if url is None: url=p.upload(path,today,hr)
+                if url is None:
+                    import requests
+                    url="https://raw.githubusercontent.com/englishrobotai-create/EnglishTeacher/f5e66e67e326e9003111c3597e6ddfbe2276b283/special/2026-12-31-21.mp4"
+                    response=requests.get(url,timeout=60)
+                    assert response.ok and response.content==path.read_bytes()
+                    if not response.headers.get('Content-Type','').startswith('video/'):
+                        url=p.upload(path,today,hr)
                 assert due>now()+timedelta(minutes=5)
                 payload=dict(channelId=p.CHANNELS[service],text=caption,assets=[{'video':{'url':url}}],schedulingType='automatic',mode='customScheduled',dueAt=due.isoformat())
                 if service=='instagram':payload['metadata']={'instagram':{'type':'reel','shouldShareToFeed':True}}
@@ -58,9 +64,9 @@ def run(day,slot,hr,minute,services):
                 print('accepted',day,slot,service,p.check_post(result['post'],due,caption,False),flush=True)
             print('CONFIRMED',day,slot,service,due.astimezone(p.ISTANBUL),flush=True)
         except Exception as e:
-            print('REVIEW',day,slot,service,type(e).__name__,getattr(getattr(e,'resp',None),'status',''),flush=True)
+            import traceback;print([(t.name,t.lineno) for t in traceback.extract_tb(e.__traceback__)]);print('REVIEW',day,slot,service,type(e).__name__,getattr(getattr(e,'resp',None),'status',''),flush=True)
             errors.append(service)
-for n,slot,h,m,targets in [(31,10,12,20,['facebook','tiktok','youtube']),(31,21,21,0,[*p.CHANNELS,'youtube']),(29,13,14,0,['youtube']),(29,10,15,0,['facebook','tiktok','youtube']),(30,13,17,30,['youtube'])]:
+for n,slot,h,m,targets in [(31,21,21,0,list(p.CHANNELS))]:
     try:run(today.replace(day=n),slot,h,m,targets)
     except Exception as e:
         print('PRECHECK',n,slot,type(e).__name__,flush=True)
