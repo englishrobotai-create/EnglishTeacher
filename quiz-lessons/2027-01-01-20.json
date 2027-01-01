@@ -1,0 +1,75 @@
+{
+  "phrase": "turn",
+  "translation": "Kapatmak, sesini açmak, geri çevirmek",
+  "captions": {
+    "instagram": "Işığı kapatırken “off” mu, “down” mı dersin? 💡 Her soruda 6 saniyen var. Son soruyu bir arkadaşına gönder! #İngilizceTesti #Günlükİngilizce",
+    "tiktok": "💡 Turn off, turn up, turn down… Sonuncusu bir iş teklifiyle ilgili. 3’te kaç yaptın? #İngilizce #MiniTest",
+    "facebook": "Işığı kapatmak, sesi açmak ve bir teklifi geri çevirmek… Üçünü de İngilizcede “turn” ile söyleyebilirsin. Yeşil cevap gelmeden seçimini yap, sonra duyduğun cümleyi tekrarla.",
+    "youtube": "Bir iş teklifini geri çevirirken “turn” ile hangi kelimeyi kullanırsın? A2’den B2’ye üç soruda kendini dene. #Shorts #İngilizceTesti"
+  },
+  "youtube_title": "Işığı kapatır mısın? | 3 soruda Turn #Shorts",
+  "cover_offset_ms": 400,
+  "examples": [
+    {
+      "english": "Can you turn it off?",
+      "turkish": "Işığı kapatır mısın?"
+    },
+    {
+      "english": "Turn it up a bit.",
+      "turkish": "Sesi biraz aç."
+    },
+    {
+      "english": "I turned down the offer.",
+      "turkish": "Teklifi geri çevirdim."
+    }
+  ],
+  "questions": [
+    [
+      "A2",
+      "Kolay",
+      [
+        "Işığı kapatır",
+        "mısın?"
+      ],
+      [
+        "Can you switch it on?",
+        "Can you leave it on?",
+        "Can you turn it off?"
+      ],
+      2,
+      "turn it off",
+      "onu kapatmak"
+    ],
+    [
+      "B1",
+      "Orta",
+      [
+        "Sesi biraz aç."
+      ],
+      [
+        "Turn it up a bit.",
+        "Turn it down a bit.",
+        "Turn it off for a bit."
+      ],
+      0,
+      "turn it up",
+      "sesini açmak"
+    ],
+    [
+      "B2",
+      "Zor",
+      [
+        "Teklifi geri",
+        "çevirdim."
+      ],
+      [
+        "I took the offer.",
+        "I turned down the offer.",
+        "I put off the decision."
+      ],
+      1,
+      "turn down an offer",
+      "teklifi geri çevirmek"
+    ]
+  ]
+}
