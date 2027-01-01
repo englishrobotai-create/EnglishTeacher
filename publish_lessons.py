@@ -201,6 +201,8 @@ def load_lesson(day, hour):
         return load_ab_card(day)
     directory = ROOT / ("webcam-lessons" if hour == WEBCAM_HOUR else "lessons")
     quiz = hour == 20 and day >= QUIZ_START
+    if hour == 21:
+        directory = ROOT / "podcast-lessons"
     if quiz:
         directory = ROOT / "quiz-lessons"
     path = directory / f"{day}-{hour}.json"
@@ -216,6 +218,28 @@ def load_lesson(day, hour):
     vocabulary = hour == 17 and day >= NEW_SCHEDULE_START
     field, count = ("words", 5) if vocabulary else ("examples", 2)
     duration = 20 if vocabulary and day >= EVENING_SCHEDULE_START else 15
+    if hour == 21:
+        duration = raw.get("duration")
+        if type(duration) not in (int, float) or not 30 <= duration <= 40:
+            raise RuntimeError("Podcast süresi 30–40 saniye olmalı.")
+        if raw.get("date") != day.isoformat() or raw.get("hour") != 21:
+            raise RuntimeError("Podcast tarihi veya saati uyuşmuyor.")
+        checks = raw.get("quality")
+        if not isinstance(checks, dict) or not all(checks.get(k) is True for k in
+                ("eyes", "teeth", "lip_sync", "identity", "voice", "captions", "audio", "grid")):
+            raise RuntimeError("Podcast kalite onayı eksik.")
+        attempts = raw.get("attempts")
+        if not isinstance(attempts, list) or not attempts or any(type(a) is not int or not 1 <= a <= 3 for a in attempts):
+            raise RuntimeError("Podcast sahne denemeleri geçersiz.")
+        digest = hashlib.sha256(video.read_bytes()).hexdigest()
+        if raw.get("sha256") != digest:
+            raise RuntimeError("Podcast dosyası kalite kontrolünden sonra değişmiş.")
+        for other in directory.glob("*-21.json"):
+            if other != path and json.loads(other.read_text(encoding="utf-8")).get("sha256") == digest:
+                raise RuntimeError("Bu podcast daha önce kullanılmış.")
+        offset = raw.get("cover_offset_ms")
+        if type(offset) is not int or not 0 <= offset < duration * 1000:
+            raise RuntimeError("Podcast kapak zamanı geçersiz.")
     if hour == WEBCAM_HOUR or quiz:
         count, duration = (3 if quiz else 4), 30
         offset = raw.get("cover_offset_ms")
@@ -353,7 +377,7 @@ def lesson_source(post):
 
 
 def cover_metadata(hour, service, lesson):
-    if hour not in (WEBCAM_HOUR, 20) or service not in PROFILE_COVER_SERVICES:
+    if hour not in (WEBCAM_HOUR, 20, 21) or service not in PROFILE_COVER_SERVICES:
         return {}
     offset = lesson.get("cover_offset_ms")
     return {} if offset is None else {"thumbnailOffset": offset}
@@ -462,6 +486,8 @@ def plan(day, hour, lesson, video, organizations, mode):
                     or Path(unquote(urlsplit(lesson_source(post)).path)).name == video.name
                 )
             ]
+            if hour == 21 and elsewhere:
+                raise RuntimeError("Podcast başka saate planlanmış, tekrar gönderilmedi.")
             if hour in (10, WEBCAM_HOUR) and elsewhere:
                 raise RuntimeError("Video başka bir saatte kayıtlı. Gönderi taşınmadı.")
             if hour == 20 and day >= QUIZ_START and elsewhere:
@@ -520,7 +546,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=("validate", "preflight", "publish", "verify", "cover", "status"))
     parser.add_argument("--date", type=date.fromisoformat)
-    parser.add_argument("--hour", type=int, choices=(10, 15, WEBCAM_HOUR, 17, 19, 20))
+    parser.add_argument("--hour", type=int, choices=(10, 15, WEBCAM_HOUR, 17, 19, 20, 21))
     args = parser.parse_args()
     if args.mode == "cover" and (args.hour != WEBCAM_HOUR or args.date is None):
         parser.error("Kapak düzenlemesi için tarih ve 16.00 saati gerekli.")
@@ -550,6 +576,8 @@ def main():
         day_hours = (10,)
         if args.mode == "publish" and day not in (today, today + timedelta(days=1)):
             parser.error("A/B kartı yalnızca bugün veya yarın için planlanabilir.")
+    if args.hour == 21:
+        day_hours = (21,)
     if args.hour and args.hour not in day_hours:
         parser.error("Seçilen saat bu tarihin yayın planında yok.")
     hours = (args.hour,) if args.hour else day_hours

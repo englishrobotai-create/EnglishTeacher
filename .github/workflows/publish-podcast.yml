@@ -1,0 +1,141 @@
+name: Slow English podcast at 21.00
+on:
+  push:
+    branches: [main]
+    paths: ['podcast-lessons/ready.txt']
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [validate, schedule, verify]
+        default: validate
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      day: ${{ steps.slot.outputs.day }}
+      mode: ${{ steps.slot.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: slot
+        env:
+          MODE: ${{ inputs.mode || 'schedule' }}
+        run: |
+          set -euo pipefail
+          day=$(cat podcast-lessons/ready.txt)
+          [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
+          if [[ "$MODE" == schedule ]]; then
+            today=$(TZ=Europe/Istanbul date +%F)
+            tomorrow=$(TZ=Europe/Istanbul date -d tomorrow +%F)
+            [[ "$day" == "$today" || "$day" == "$tomorrow" ]]
+            [[ $(TZ=Europe/Istanbul date -d "$day 21:00" +%s) -gt $(($(date +%s)+300)) ]]
+          fi
+          echo "day=$day" >> "$GITHUB_OUTPUT"
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          python -m pip install 'requests>=2.32,<3'
+          if ! command -v ffprobe >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
+          python publish_lessons.py validate --date "$day" --hour 21
+  buffer:
+    needs: validate
+    if: needs.validate.outputs.mode != 'validate'
+    concurrency:
+      group: daily-english-podcast-buffer
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          if ! command -v ffprobe >/dev/null; then
+            echo 'ffmpeg-binaries==1.1.0 --hash=sha256:b8a6d67f5895a8a105e25746db3bb3a4d6b76629cde22814f9866fd9af76a399' > "$RUNNER_TEMP/ffprobe-requirement.txt"
+            python -m pip download --only-binary=:all: --no-deps --require-hashes -r "$RUNNER_TEMP/ffprobe-requirement.txt" -d "$RUNNER_TEMP"
+            mkdir -p "$RUNNER_TEMP/probe"
+            unzip -p "$RUNNER_TEMP"/ffmpeg_binaries-*.whl ffmpeg/binaries/ffprobe > "$RUNNER_TEMP/probe/ffprobe"
+            chmod +x "$RUNNER_TEMP/probe/ffprobe"
+            echo "$RUNNER_TEMP/probe" >> "$GITHUB_PATH"
+          fi
+          python -m pip install 'cloudinary>=1.44,<2' 'requests>=2.32,<3'
+      - name: Schedule or verify the three Buffer channels
+        env:
+          CLOUDINARY_URL: ${{ secrets.CLOUDINARY_URL }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          MODE: ${{ needs.validate.outputs.mode }}
+          DAY: ${{ needs.validate.outputs.day }}
+        run: |
+          if [[ "$MODE" == schedule ]]; then MODE=publish; fi
+          python publish_lessons.py "$MODE" --date "$DAY" --hour 21
+  youtube:
+    needs: validate
+    if: needs.validate.outputs.mode != 'validate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: youtube-english-teacher-21
+      cancel-in-progress: false
+    env:
+      HOUR: '21'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check YouTube connection configuration
+        env:
+          HAS_OAUTH: ${{ secrets.YOUTUBE_PILOT_OAUTH != '' }}
+        run: |
+          if [[ "$HAS_OAUTH" != true ]]; then
+            echo "::error::GitHub Actions secret YOUTUBE_PILOT_OAUTH is missing. See YOUTUBE-PILOT.md."
+            exit 1
+          fi
+      - name: Install dependencies
+        run: |
+          python -m pip install 'google-api-python-client>=2,<3' 'google-auth-oauthlib>=1,<2' 'requests>=2.32,<3'
+          if ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - name: Check the channel and existing lesson
+        id: inspect
+        env:
+          YOUTUBE_PILOT_OAUTH: ${{ secrets.YOUTUBE_PILOT_OAUTH }}
+          DAY: ${{ needs.validate.outputs.day }}
+          MODE: ${{ needs.validate.outputs.mode == 'schedule' && 'inspect' || 'verify' }}
+        run: python youtube_lessons.py "$MODE" --date "$DAY" --hour "$HOUR"
+      - name: Check for an earlier upload attempt
+        if: steps.inspect.outputs.upload == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAY: ${{ needs.validate.outputs.day }}
+        run: |
+          set -euo pipefail
+          key="youtube-upload-$DAY-$HOUR"
+          count=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$key" --jq '.total_count')
+          if [[ "$count" != 0 ]]; then
+            echo "::error::A previous attempt exists and the matching video is not visible. Check YouTube Studio before retrying."
+            exit 1
+          fi
+          printf '%s\n' "$key" > "$RUNNER_TEMP/youtube-slot.txt"
+      - name: Record the attempt before sending the video
+        if: steps.inspect.outputs.upload == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: youtube-upload-${{ needs.validate.outputs.day }}-21
+          path: ${{ runner.temp }}/youtube-slot.txt
+          if-no-files-found: error
+          retention-days: 7
+      - name: Schedule and confirm the video on YouTube
+        if: steps.inspect.outputs.upload == 'yes'
+        env:
+          YOUTUBE_PILOT_OAUTH: ${{ secrets.YOUTUBE_PILOT_OAUTH }}
+          DAY: ${{ needs.validate.outputs.day }}
+          SLOT_RESERVED: ${{ needs.validate.outputs.day }}-21
+        run: python youtube_lessons.py upload --date "$DAY" --hour "$HOUR"

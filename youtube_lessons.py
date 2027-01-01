@@ -1,4 +1,4 @@
-"""Schedule and verify the 10.00, 13.00, 16.00, 19.00 and 20.00 English Teacher Shorts on YouTube."""
+"""Schedule and verify the 10.00, 13.00, 16.00, 19.00, 20.00 and 21.00 English Teacher Shorts on YouTube."""
 import argparse
 from datetime import date, datetime, timedelta, timezone
 import hashlib
@@ -39,7 +39,7 @@ def find_lesson(api, channel, day, hour, title):
                     continue
                 if marker in snippet.get("tags", []):
                     matches.append(video)
-                elif hour in (10, 13, 16) and any(
+                elif hour in (10, 13, 16, 21) and any(
                     stamp and parse_due(stamp) == due_at(day, hour)
                     for stamp in (video["status"].get("publishAt"), snippet.get("publishedAt"))
                 ):
@@ -150,10 +150,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=("check", "inspect", "upload", "verify"))
     parser.add_argument("--date", type=date.fromisoformat)
-    parser.add_argument("--hour", type=int, choices=(10, 13, 16, 19, 20))
+    parser.add_argument("--hour", type=int, choices=(10, 13, 16, 19, 20, 21))
     args = parser.parse_args()
     if args.mode != "check" and (not args.date or args.date < FACEBOOK_START or not args.hour):
-        parser.error("Yeni yayın düzenine ait bir tarih ile 10, 13, 16, 19 ya da 20 saatini seçin.")
+        parser.error("Yeni yayın düzenine ait bir tarih ile 10, 13, 16, 19, 20 ya da 21 saatini seçin.")
     credentials, expected = channel_credentials()
     with build("youtube", "v3", credentials=credentials, cache_discovery=False) as api:
         channel = channel_info(api, expected)
