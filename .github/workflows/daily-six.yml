@@ -1,0 +1,27 @@
+name: Daily English six lessons audit
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/daily-six.yml', 'daily_six.py']
+  workflow_dispatch:
+  schedule:
+    - cron: '10 8 * * *'
+    - cron: '40 18 * * *'
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install requests google-api-python-client google-auth-oauthlib
+      - name: Check the 24 platform records without sending
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          YOUTUBE_PILOT_OAUTH: ${{ secrets.YOUTUBE_PILOT_OAUTH }}
+          SIX_CRON: ${{ github.event.schedule }}
+        run: python daily_six.py
