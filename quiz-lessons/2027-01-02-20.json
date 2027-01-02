@@ -1,0 +1,76 @@
+{
+  "phrase": "put",
+  "translation": "Koymak, ertelemek, katlanmak",
+  "captions": {
+    "instagram": "📦 Elinde bir kutu var. “Bunu nereye koyayım?” diye nasıl sorarsın? Her soruda 6 saniyen var. Son soruda iki küçük kelime anlamı değiştiriyor. #İngilizceTesti #Günlükİngilizce",
+    "tiktok": "Kutuyu koydun, planı erteledin. Peki “Buna katlanamam” nasıl denir? ⏳ 3’te kaç yaptın? #İngilizce #MiniTest",
+    "facebook": "Üç küçük sahne, tek fiil. Bir kutuyu nereye koyacağını sor, bir işi ertele ve artık dayanamadığını söyle. Yeşil cevap görünmeden seçimini yap, sonra cümleyi sesli tekrarla.",
+    "youtube": "Put, put off ve put up with arasındaki farkı üç kısa soruyla dene. Her cevap için 6 saniyen var. Sonunda üç anlamı birlikte tekrar edebilirsin. #Shorts #İngilizce"
+  },
+  "youtube_title": "Bunu nereye koyayım? | 3 soruda put, put off ve put up with #Shorts",
+  "cover_offset_ms": 400,
+  "examples": [
+    {
+      "english": "Where should I put this?",
+      "turkish": "Bunu nereye koyayım?"
+    },
+    {
+      "english": "Let's put it off.",
+      "turkish": "Bunu erteleyelim."
+    },
+    {
+      "english": "I can't put up with this.",
+      "turkish": "Buna katlanamam."
+    }
+  ],
+  "questions": [
+    [
+      "A2",
+      "Kolay",
+      [
+        "Bunu nereye",
+        "koyayım?"
+      ],
+      [
+        "Where did I put this?",
+        "Where should I put this?",
+        "Who put this here?"
+      ],
+      1,
+      "put",
+      "koymak"
+    ],
+    [
+      "B1",
+      "Orta",
+      [
+        "Bunu",
+        "erteleyelim."
+      ],
+      [
+        "Let's put it away.",
+        "Let's put it back.",
+        "Let's put it off."
+      ],
+      2,
+      "put off",
+      "ertelemek"
+    ],
+    [
+      "B2",
+      "Zor",
+      [
+        "Buna",
+        "katlanamam."
+      ],
+      [
+        "I can't put up with this.",
+        "I can't put this off.",
+        "I can't put this down."
+      ],
+      0,
+      "put up with",
+      "katlanmak"
+    ]
+  ]
+}
