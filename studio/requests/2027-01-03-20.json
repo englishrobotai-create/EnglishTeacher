@@ -1,0 +1,68 @@
+{
+  "day": "2027-01-03",
+  "phrase": "check",
+  "translation": "Kontrol etmek, giriş yapmak, göz atmak",
+  "youtube_title": "Check ile 3 günlük anlam | A2’den B2’ye İngilizce testi #Shorts",
+  "captions": {
+    "instagram": "Saati kontrol et, internete giriş yap ve bir fikre göz at. ⏰💻💡 Check ile üç günlük ifadeyi seç; 3’te kaç yaptın? #İngilizceTesti #Günlükİngilizce",
+    "tiktok": "Check sadece “kontrol etmek” değil! ⏰ Her soruda kısa bir cümle, son soruda farklı bir kullanım var. Cevaplarını yorumla. #İngilizce #MiniTest",
+    "facebook": "Üç kısa sahne: saati kontrol et, çevrim içi giriş yap, sonra ilginç bir fikre göz at. Doğru cevabı görmeden seçimini yap ve cümleyi sesli tekrar et.",
+    "youtube": "Check, check in ve check out arasındaki farkı A2’den B2’ye üç soruda dene. 💻 6 saniyede seç, sonra doğru cümleyi sesli söyle. #Shorts #İngilizce"
+  },
+  "data": [
+    [
+      "A2",
+      "Kolay",
+      [
+        "Saati kontrol",
+        "et."
+      ],
+      [
+        "Check the time.",
+        "Watch the time.",
+        "Read the time."
+      ],
+      0,
+      "check the time",
+      "saati kontrol etmek"
+    ],
+    [
+      "B1",
+      "Orta",
+      [
+        "İnternetten",
+        "giriş yap."
+      ],
+      [
+        "Sign in online.",
+        "Log in online.",
+        "Check in online."
+      ],
+      2,
+      "check in online",
+      "internetten giriş yapmak"
+    ],
+    [
+      "B2",
+      "Zor",
+      [
+        "Bu fikre",
+        "bir göz at."
+      ],
+      [
+        "Look at this idea.",
+        "Check out this idea.",
+        "Check in this idea."
+      ],
+      1,
+      "check out",
+      "göz atmak"
+    ]
+  ],
+  "icons": [
+    "⏰",
+    "💻",
+    "💡"
+  ],
+  "cta": "Bir arkadaşınla dene!"
+}
