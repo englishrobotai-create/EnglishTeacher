@@ -58,6 +58,9 @@ jobs:
                       if (day < today or datetime.now(ISTANBUL).hour >= 10 or any(
                           lessons.parse_due(p['dueAt']) == lessons.due_at(day,10) for p in posts)):
                           hours = (*hours, 10)
+                  podcast = Path('podcast-lessons') / f'{day}-21'
+                  if podcast.with_suffix('.json').is_file() and 21 not in hours:
+                      hours = (*hours, 21)
                   expected = {}
                   for hour in hours:
                       base = webcam if hour == lessons.WEBCAM_HOUR else Path('lessons') / f'{day}-{hour:02}'
@@ -65,6 +68,8 @@ jobs:
                           base = Path('lessons') / str(day)
                       if hour == 20 and day >= lessons.QUIZ_START:
                           base = quiz
+                      if hour == 21:
+                          base = podcast
                       if hour == 10:
                           base = morning
                       if base.with_suffix('.json').is_file():

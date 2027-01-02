@@ -1,0 +1,34 @@
+name: Daily English Facebook read-only preflight
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify the selected Page without uploading
+        env:
+          PAGE_ID: ${{ vars.DAILY_ENGLISH_FB_PAGE_ID }}
+          PAGE_TOKEN: ${{ secrets.DAILY_ENGLISH_FB_PAGE_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request, urllib.error
+          page,token=os.environ['PAGE_ID'],os.environ['PAGE_TOKEN']
+          if not page.isdecimal() or not token:
+              raise SystemExit('Missing Daily English Page ID or Page token.')
+          def get(path):
+              req=urllib.request.Request('https://graph.facebook.com/v27.0/'+path,headers={'Authorization':'Bearer '+token})
+              try:
+                  with urllib.request.urlopen(req,timeout=20) as r:
+                      return json.load(r)
+              except urllib.error.HTTPError as e:
+                  raise SystemExit('Meta rejected request: HTTP '+str(e.code))
+          me=get('me?fields=id,name')
+          if me.get('id')!=page or me.get('name')!='Daily English':
+              raise SystemExit('Page identity mismatch. No upload.')
+          if 'data' not in get(page+'/video_reels?fields=id&limit=1'):
+              raise SystemExit('Could not read Page Reels.')
+          print('Daily English confirmed. Reels readable. Write access not tested.')
+          PY
