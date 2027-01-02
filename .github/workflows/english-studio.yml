@@ -9,11 +9,16 @@ jobs:
   render:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    outputs:
+      live: ${{ steps.scope.outputs.live }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           fetch-depth: 2
+      - id: scope
+        run: |
+          if git diff --quiet HEAD^ HEAD -- studio/probe.txt; then echo "live=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -29,3 +34,34 @@ jobs:
           path: output/
           if-no-files-found: error
           retention-days: 3
+  stage:
+    needs: render
+    if: github.ref == 'refs/heads/main' && needs.render.outputs.live == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio
+          path: incoming
+      - shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p studio/drafts
+          for item in incoming/*.mp4; do
+            stem=$(basename "$item" .mp4)
+            [[ "$stem" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}-(10|20)$ ]]
+            test -f "studio/requests/$stem.json"
+            test ! -f "studio/drafts/$stem.mp4"
+            test ! -f "studio/drafts/$stem.json"
+            cp "incoming/$stem.mp4" "incoming/$stem.json" studio/drafts/
+            git add "studio/drafts/$stem.mp4" "studio/drafts/$stem.json"
+          done
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Stage validated English drafts for review only'
+          git push origin HEAD:main
