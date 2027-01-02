@@ -54,6 +54,11 @@ def check(service, records, day, hour, source, now):
         return "DUPLICATE"
     if not source:
         return "NO_MEDIA" if not hits else "UNVERIFIED"
+    if service=='facebook' and str(day)=='2027-01-03' and hour==10:
+        if hits:return 'DUPLICATE'
+        from facebook_pilot import verify
+        state=verify('1892947704956092',source[0]['captions'][service])
+        return 'META_SENT' if state=='SENT' else state
     if not hits:
         return "MISSING"
     lesson, digest = source
@@ -115,9 +120,9 @@ def main():
                 result = "ERROR"
                 print(h,service,type(exc).__name__)
             states.append(result)
-            ok += result in ("PUBLIC","SENT","SCHEDULED")
+            ok += result in ("PUBLIC","SENT","SCHEDULED","META_SENT")
         lines.append(f"|{h}.00|{topic}|"+"|".join(states)+"|")
-    lines.append(f"\nDoğrulanan kayıt sayısı {ok}/24. SCHEDULED planı, SENT Buffer gönderimini, PUBLIC herkese açık YouTube videosunu gösterir.")
+    lines.append(f"\nDoğrulanan kayıt sayısı {ok}/24. SCHEDULED planı, META_SENT doğrudan Facebook, SENT Buffer gönderimini, PUBLIC herkese açık YouTube videosunu gösterir.")
     report = "\n".join(lines)
     print(report)
     if os.getenv("GITHUB_STEP_SUMMARY"):

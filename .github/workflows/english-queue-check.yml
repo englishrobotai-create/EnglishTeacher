@@ -19,6 +19,8 @@ jobs:
       - run: python -m pip install 'requests>=2.32,<3'
       - name: Check yesterday and today in the English channels
         env:
+          DAILY_ENGLISH_FB_PAGE_TOKEN: ${{ secrets.DAILY_ENGLISH_FB_PAGE_TOKEN }}
+          DAILY_ENGLISH_FB_PAGE_ID: ${{ vars.DAILY_ENGLISH_FB_PAGE_ID }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
         run: |
           python - <<'PY'
@@ -61,6 +63,13 @@ jobs:
                   podcast = Path('podcast-lessons') / f'{day}-21'
                   if podcast.with_suffix('.json').is_file() and 21 not in hours:
                       hours = (*hours, 21)
+                  if str(day)=='2027-01-03' and service=='facebook':
+                      from facebook_pilot import verify
+                      caption=json.loads(morning.with_suffix('.json').read_text())['captions'][service]
+                      status=verify('1892947704956092',caption)
+                      print(day,service,'Meta',status,'1892947704956092')
+                      if status not in ('SENT','SCHEDULED'):errors.append((str(day),service,'Meta '+status))
+                      hours=tuple(h for h in hours if h!=10)
                   expected = {}
                   for hour in hours:
                       base = webcam if hour == lessons.WEBCAM_HOUR else Path('lessons') / f'{day}-{hour:02}'

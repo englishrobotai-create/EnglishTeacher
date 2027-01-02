@@ -478,6 +478,14 @@ def plan(day, hour, lesson, video, organizations, mode):
             metadata = cover_metadata(hour, service, lesson)
             day_records = list(day_posts(service, organization, day, mode=mode))
             records = [post for post in day_records if parse_due(post["dueAt"]) == due]
+            if service == 'facebook' and day == date(2027,1,3) and hour == 10:
+                if records: raise RuntimeError('Duplicate Buffer/Meta slot')
+                from facebook_pilot import verify
+                state = verify('1892947704956092', caption)
+                print('Daily English Facebook Meta',state,'1892947704956092')
+                if state not in ('SENT','SCHEDULED') or (mode=='verify' and state!='SENT'):
+                    raise RuntimeError('Check existing Meta Reel. Do not repost.')
+                continue
             if len(records) > 1:
                 raise RuntimeError("Aynı saat için birden fazla Buffer gönderisi var.")
             elsewhere = [

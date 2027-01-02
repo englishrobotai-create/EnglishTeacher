@@ -103,6 +103,8 @@ jobs:
       - name: Schedule or verify Instagram Reels, Facebook Reels and TikTok
         env:
           CLOUDINARY_URL: ${{ secrets.CLOUDINARY_URL }}
+          DAILY_ENGLISH_FB_PAGE_TOKEN: ${{ secrets.DAILY_ENGLISH_FB_PAGE_TOKEN }}
+          DAILY_ENGLISH_FB_PAGE_ID: ${{ vars.DAILY_ENGLISH_FB_PAGE_ID }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           MODE: ${{ needs.validate.outputs.mode }}
           DAY: ${{ needs.validate.outputs.day }}
