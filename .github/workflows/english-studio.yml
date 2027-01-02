@@ -1,0 +1,31 @@
+name: English cloud studio
+on:
+  push:
+    branches: [main]
+    paths: ['studio/requests/*.json', 'studio/probe.txt']
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg fonts-dejavu fonts-noto-color-emoji
+          pip install torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install omnivoice==0.1.5 transformers==5.9.0 scipy pillow requests
+      - run: python -u studio/run.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio
+          path: output/
+          if-no-files-found: error
+          retention-days: 3
