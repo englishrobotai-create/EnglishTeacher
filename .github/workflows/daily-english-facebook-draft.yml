@@ -1,0 +1,30 @@
+name: Daily English Facebook private draft test
+on:
+  workflow_dispatch:
+    inputs:
+      day:
+        description: Existing quiz date YYYY-MM-DD
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: daily-english-fb-draft
+  cancel-in-progress: false
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            quiz-lessons
+      - name: Make one unpublished draft only
+        env:
+          DAY: ${{ inputs.day }}
+          DAILY_ENGLISH_FB_PAGE_ID: ${{ vars.DAILY_ENGLISH_FB_PAGE_ID }}
+          DAILY_ENGLISH_FB_PAGE_TOKEN: ${{ secrets.DAILY_ENGLISH_FB_PAGE_TOKEN }}
+        run: python -I facebook_draft.py "$DAY"
